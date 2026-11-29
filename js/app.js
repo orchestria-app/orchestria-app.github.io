@@ -215,7 +215,9 @@ async function terminarVinculo() {
   }
 }
 
-const DONAR = 'https://ko-fi.com/em3ge';
+// Donaciones por PayPal, con cantidades pequeñas como en ChitON. {cantidad} se cambia por la elegida.
+const DONAR = 'https://paypal.me/em3ge89/{cantidad}EUR';
+const CANTIDADES = ['0.25', '0.50', '1', '2', '5', null];      // null = la que la persona quiera
 
 function enlaceDeDonar() {
   if (!/OrchestrIAApp/.test(navigator.userAgent)) return DONAR;
@@ -231,10 +233,17 @@ function pintarDonar() {
   const hueco = document.querySelector('.donar');
   if (!hueco) return;
   const enlace = enlaceDeDonar();
-  hueco.replaceChildren(...(enlace ? [
-    tr('OrchestrIA es gratis y no tiene anuncios. Si te resulta útil:') + ' ',
-    h('a', { href: enlace, target: '_blank', rel: 'noopener noreferrer', texto: tr('☕ invítame a un café') }),
-  ] : []));
+  if (!enlace) { hueco.replaceChildren(); return; }
+  const euros = new Intl.NumberFormat(idioma(), { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  const centimos = new Intl.NumberFormat(idioma(), { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 });
+  hueco.replaceChildren(
+    h('span', { texto: tr('OrchestrIA es gratis y no tiene anuncios. Si te resulta útil:') + ' ' + tr('☕ invítame a un café') }),
+    h('span', { clase: 'cantidades' }, CANTIDADES.map(cantidad => h('a', {
+      clase: 'cantidad', target: '_blank', rel: 'noopener noreferrer',
+      // Con cantidad, PayPal abre ya con ese importe; sin ella, deja escribir el que se quiera.
+      href: cantidad ? enlace.replace('{cantidad}', cantidad) : enlace.replace(/\/?\{cantidad\}EUR$/, ''),
+      texto: !cantidad ? tr('Otra') : cantidad.includes('.') ? centimos.format(Number(cantidad)) : euros.format(Number(cantidad)),
+    }))));
 }
 
 function refrescarCuentas() {

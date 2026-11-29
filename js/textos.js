@@ -44,6 +44,7 @@ const en = {
 
   // ---- app.js ----
   'Copiado.': 'Copied.',
+  "Otra": "Other",
   "ya tienes una clave de OpenRouter guardada": "you already have an OpenRouter key saved",
   "¿Acabas de pulsar «Vincular mi cuenta» de OpenRouter? Acepta solo si has sido tú.": "Did you just press “Link my account” for OpenRouter? Accept only if it was you.",
   "OrchestrIA es gratis y no tiene anuncios. Si te resulta útil:": "OrchestrIA is free and has no ads. If you find it useful:",
@@ -378,6 +379,7 @@ const fr = {
 
   // ---- app.js ----
   'Copiado.': 'Copié.',
+  "Otra": "Autre",
   "ya tienes una clave de OpenRouter guardada": "tu as déjà une clé OpenRouter enregistrée",
   "¿Acabas de pulsar «Vincular mi cuenta» de OpenRouter? Acepta solo si has sido tú.": "Viens-tu d’appuyer sur « Lier mon compte » pour OpenRouter ? N’accepte que si c’était toi.",
   "OrchestrIA es gratis y no tiene anuncios. Si te resulta útil:": "OrchestrIA est gratuite et sans publicité. Si elle t’est utile :",
@@ -712,6 +714,7 @@ const de = {
 
   // ---- app.js ----
   'Copiado.': 'Kopiert.',
+  "Otra": "Anderer",
   "ya tienes una clave de OpenRouter guardada": "du hast bereits einen OpenRouter-Schlüssel gespeichert",
   "¿Acabas de pulsar «Vincular mi cuenta» de OpenRouter? Acepta solo si has sido tú.": "Hast du gerade „Mein Konto verknüpfen“ für OpenRouter gedrückt? Stimme nur zu, wenn du es warst.",
   "OrchestrIA es gratis y no tiene anuncios. Si te resulta útil:": "OrchestrIA ist kostenlos und werbefrei. Wenn es dir nützt:",
@@ -1046,6 +1049,7 @@ const pt = {
 
   // ---- app.js ----
   'Copiado.': 'Copiado.',
+  "Otra": "Outro",
   "ya tienes una clave de OpenRouter guardada": "você já tem uma chave do OpenRouter salva",
   "¿Acabas de pulsar «Vincular mi cuenta» de OpenRouter? Acepta solo si has sido tú.": "Você acabou de tocar em “Vincular minha conta” do OpenRouter? Aceite só se foi você.",
   "OrchestrIA es gratis y no tiene anuncios. Si te resulta útil:": "O OrchestrIA é grátis e não tem anúncios. Se for útil para você:",

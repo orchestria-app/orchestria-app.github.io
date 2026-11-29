@@ -563,3 +563,7 @@ body.documento h1 { font-size: 1.6rem; line-height: 1.25; }
 
 .donar { font-size: 0.86rem; color: var(--tenue); margin-top: 10px; }
 .donar:empty { display: none; }
+
+.donar .cantidades { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
+.donar .cantidad { padding: 5px 12px; min-height: 32px; display: inline-flex; align-items: center; border: 1px solid var(--borde2); border-radius: 99px; background: var(--panel); color: var(--texto); text-decoration: none; font: 600 0.84rem var(--mono); }
+.donar .cantidad:hover { border-color: var(--cian); color: var(--cian); }
