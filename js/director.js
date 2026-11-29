@@ -12,7 +12,7 @@ import { APP, SERVICIOS } from './servicios.js';
 import { clasificar, planear, candidatos, partir } from './selector.js';
 import { pedir, ErrorIA } from './conversar.js';
 import { buscar, fuentesParaIA } from './internet.js';
-import { generarImagen } from './archivos.js';
+import { crearImagen, crearVideo } from './imagenes.js';
 import { tr, plural, idiomaEnEspanol } from './idioma.js';
 
 const TURNOS_DE_MEMORIA = 6;
@@ -218,37 +218,60 @@ export async function atender(peticion, mundo, alAvisar = () => {}) {
     });
   }
 
-  // ---- Imagen: una IA rápida redacta la descripción y el generador la dibuja ----
-  if (analisis.tipo === 'imagen') {
-    const rapidas = candidatos(modelos, { ...analisis, tipo: 'charla', dificultad: 1, ve: false }, mundo);
+  // ---- Imagen y vídeo: una IA prepara la descripción y el generador la dibuja ----
+  if (analisis.tipo === 'imagen' || analisis.tipo === 'video') {
+    const esVideo = analisis.tipo === 'video';
+    const referencias = esVideo ? [] : peticion.adjuntos.flatMap(a => a.imagenes || []).slice(0, 3);
+    const clavePollen = claves.pollen || '';
+    // Editar de verdad necesita la clave de Pollinations. Sin ella, una IA que ve mira la imagen y se dibuja otra nueva.
+    const recrear = referencias.length > 0 && !clavePollen;
+    const rapidas = candidatos(modelos, { ...analisis, tipo: 'charla', dificultad: 1, ve: recrear }, mundo);
     const plan = {
       modo: 'imagen', elegidos: rapidas.slice(0, 1), reservas: rapidas.slice(1), juez: null,
-      motivo: rapidas.length
-        ? tr('Pides una imagen: {nombre} prepara la descripción y el generador de imágenes la dibuja.', { nombre: rapidas[0].nombre })
+      motivo: esVideo ? tr('Pides un vídeo: lo crea el generador de vídeo.')
+        : recrear ? tr('Quieres cambiar una imagen: una IA la mira y el generador dibuja una nueva.')
+        : referencias.length ? tr('Quieres cambiar una imagen: el generador edita la que has adjuntado.')
+        : rapidas.length ? tr('Pides una imagen: {nombre} prepara la descripción y el generador de imágenes la dibuja.', { nombre: rapidas[0].nombre })
         : tr('Pides una imagen: la dibuja el generador de imágenes.'),
     };
     avisar({ tipo: 'plan', plan, analisis });
     let descripcion = peticion.texto;
     if (rapidas.length) {
+      const instruccion = recrear
+        ? 'Mira la imagen adjunta y aplica el cambio que pide la persona. Escribe la descripción completa de la imagen resultante para un generador de imágenes: en inglés, hasta 90 palabras, conservando lo que hay en la original (sujeto, fondo, estilo, luz) y añadiendo el cambio. Escribe solo la descripción, sin comillas ni explicaciones.'
+        : referencias.length
+          ? 'Convierte lo que pide la persona en una instrucción de edición de imagen: en inglés, breve y concreta (qué añadir, quitar o cambiar), y que diga que el resto de la imagen se conserva igual. Escribe solo la instrucción, sin comillas ni explicaciones.'
+          : esVideo
+            ? 'Convierte lo que pide la persona en la descripción para un generador de vídeo: en inglés, una o dos frases con el sujeto, la acción, el movimiento de cámara y el estilo, 60 palabras como mucho. Escribe solo la descripción, sin comillas ni explicaciones.'
+            : 'Convierte lo que pide la persona en la descripción para un generador de imágenes: en inglés, una sola frase rica en detalle visual (sujeto, estilo, luz, encuadre), de 60 palabras como mucho. Escribe solo la descripción, sin comillas ni explicaciones.';
+      const contenido = recrear
+        ? [{ type: 'text', text: peticion.texto.slice(0, 1500) }, ...referencias.slice(0, 1).map(url => ({ type: 'image_url', image_url: { url } }))]
+        : peticion.texto.slice(0, 1500);
       const redactada = await conRelevo(rapidas[0], 'redactor', () => [
-        { role: 'system', content: 'Convierte lo que pide la persona en la descripción para un generador de imágenes: en inglés, una sola frase rica en detalle visual (sujeto, estilo, luz, encuadre), de 60 palabras como mucho. Escribe solo la descripción, sin comillas ni explicaciones.' },
-        { role: 'user', content: peticion.texto.slice(0, 1500) },
-      ], plan.reservas.slice(0, 1));
+        { role: 'system', content: instruccion },
+        { role: 'user', content: contenido },
+      ], plan.reservas.slice(0, 2));
       if (redactada) descripcion = redactada.texto.replace(/^["'«]|["'»]$/g, '').slice(0, 900);
       else avisos.push(tr('Ninguna IA ha podido preparar la descripción: uso tu frase tal cual.'));
     }
     parada();
-    const nodo = { tipo: 'nodo', id: 'imagen', papel: 'imagen', nombre: tr('Generador de imágenes'), detalle: 'Pollinations', sigla: 'Im', color: '#7ee787' };
+    const nodo = { tipo: 'nodo', id: 'imagen', papel: 'imagen', nombre: esVideo ? tr('Generador de vídeo') : tr('Generador de imágenes'), detalle: 'Pollinations', sigla: 'Im', color: '#7ee787' };
     avisar({ ...nodo, estado: 'llamando' });
     const inicio = Date.now();
+    const opciones = { clave: clavePollen, red, senal, conPago: Boolean(mundo.conPago), alProbar: modelo => avisar({ ...nodo, detalle: modelo, estado: 'llamando' }) };
     try {
-      const blob = await generarImagen(descripcion, { red, senal });
-      avisar({ ...nodo, estado: 'hecho', ms: Date.now() - inicio });
-      return cerrar({ analisis, plan, respuestas: [], veredicto: null, fuentes: [], imagen: { blob, descripcion }, avisos });
+      const hecha = esVideo
+        ? await crearVideo(descripcion, opciones)
+        : await crearImagen(descripcion, { ...opciones, referencias: recrear ? [] : referencias });
+      if (recrear) avisos.push(tr('Sin la clave gratuita de Pollinations no puedo editar tu imagen: he dibujado una nueva a partir de su descripción. Añade esa clave en «Mis IAs» para editar la original.'));
+      avisar({ ...nodo, detalle: String(hecha.modelo).replace(/^[^/]+\//, ''), estado: 'hecho', ms: Date.now() - inicio });
+      return cerrar({ analisis, plan, respuestas: [], veredicto: null, fuentes: [], imagen: { blob: hecha.blob, descripcion, video: esVideo }, avisos });
     } catch (error) {
       if (senal?.aborted) throw new Parada('parada');
       avisar({ ...nodo, estado: 'fallo', frase: error.message });
-      throw new SinIA(tr('No he podido generar la imagen: {motivo}.', { motivo: error.name === 'TimeoutError' ? tr('el generador no contesta') : error.message }));
+      throw new SinIA(esVideo
+        ? tr('No he podido generar el vídeo: {motivo}.', { motivo: error.message })
+        : tr('No he podido generar la imagen: {motivo}.', { motivo: error.name === 'TimeoutError' ? tr('el generador no contesta') : error.message }));
     }
   }
 

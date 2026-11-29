@@ -39,7 +39,8 @@ const RAPIDO = /lite|lightning|fast|instant|nano|20b/;
 /** Nota de un modelo por su nombre; si no se le conoce, por su tamaño. */
 export function nota(id) {
   const nombre = id.toLowerCase();
-  for (const [patron, valor] of NOTAS) if (patron.test(nombre)) return valor;
+  const sinCasa = nombre.replace(/^[^/]+\//, '');      // «openai/gpt-…» también debe encajar en los patrones que empiezan por el nombre
+  for (const [patron, valor] of NOTAS) if (patron.test(nombre) || patron.test(sinCasa)) return valor;
   const tamano = /(\d+(?:\.\d+)?)b\b/.exec(nombre);
   if (tamano) {
     const miles = parseFloat(tamano[1]);
@@ -52,6 +53,7 @@ function ve(servicio, id, crudo) {
   const nombre = id.toLowerCase();
   if (servicio === 'openrouter') return Boolean(crudo?.architecture?.input_modalities?.includes('image'));
   if (servicio === 'pollinations') return Boolean(crudo?.vision);
+  if (servicio === 'pollen') return Boolean(crudo?.input_modalities?.includes('image'));
   if (servicio === 'gemini') return /^gemini|gemma-4/.test(nombre);
   if (servicio === 'groq') return /qwen3|llama-4|vision|scout|maverick/.test(nombre);
   if (servicio === 'cohere') return /vision/.test(nombre);
@@ -76,6 +78,7 @@ export function fichas(servicio, lista) {
     if (id.startsWith('models/')) id = id.slice(7);
     if (!id || vistos.has(id)) continue;
     if (datos.solo && !datos.solo.test(id)) continue;
+    if (datos.soloGratis && (crudo.paid_only || (crudo.category && crudo.category !== 'text') || /^community\//.test(id))) continue;
     if (NO_CONVERSA.test(id)) continue;
     vistos.add(id);
     const nombre = id.toLowerCase();

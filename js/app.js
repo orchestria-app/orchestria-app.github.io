@@ -178,7 +178,7 @@ function enBase64Url(bytes) {
 async function vincularOpenRouter() {
   const verificador = enBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   const reto = enBase64Url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verificador)));
-  ajustes.guardar('vinculo', verificador);
+  ajustes.guardar('vinculo', { verificador, hora: Date.now() });
   const vuelta = location.origin + location.pathname;
   location.href = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(vuelta)}&code_challenge=${reto}&code_challenge_method=S256`;
 }
@@ -188,10 +188,14 @@ async function terminarVinculo() {
   const codigo = new URLSearchParams(location.search).get('code');
   if (!codigo) return false;
   history.replaceState(null, '', location.pathname);
-  const verificador = ajustes.leer('vinculo', '');
-  ajustes.guardar('vinculo', '');
+  const pendiente = ajustes.leer('vinculo', null);
+  ajustes.guardar('vinculo', null);
+  // Solo vale si esta misma aplicación empezó el vínculo hace menos de diez minutos.
+  const verificador = pendiente && typeof pendiente.verificador === 'string' && Date.now() - pendiente.hora < 600000 ? pendiente.verificador : '';
   const fallo = motivo => { avisoGeneral(tr('No se ha podido vincular la cuenta: {motivo}.', { motivo }), 10000); return false; };
   if (!verificador) return fallo(tr('el enlace de vuelta se ha abierto en otro navegador'));
+  if (estado.claves.openrouter) return fallo(tr('ya tienes una clave de OpenRouter guardada'));
+  if (!confirm(tr('¿Acabas de pulsar «Vincular mi cuenta» de OpenRouter? Acepta solo si has sido tú.'))) return false;
   try {
     const respuesta = await estado.red('https://openrouter.ai/api/v1/auth/keys', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -209,6 +213,28 @@ async function terminarVinculo() {
     console.error('No se ha podido vincular OpenRouter', error);
     return fallo(tr('no contesta'));
   }
+}
+
+const DONAR = 'https://ko-fi.com/em3ge';
+
+function enlaceDeDonar() {
+  if (!/OrchestrIAApp/.test(navigator.userAgent)) return DONAR;
+  try {
+    const dado = window.OrchestrIAAndroid?.donar && window.__orchestriaLlave ? String(window.OrchestrIAAndroid.donar(window.__orchestriaLlave) || '') : '';
+    return /^https:\/\//.test(dado) ? dado : '';
+  } catch {
+    return '';      // una aplicación antigua sin esa función: no se enseña el enlace
+  }
+}
+
+function pintarDonar() {
+  const hueco = document.querySelector('.donar');
+  if (!hueco) return;
+  const enlace = enlaceDeDonar();
+  hueco.replaceChildren(...(enlace ? [
+    tr('OrchestrIA es gratis y no tiene anuncios. Si te resulta útil:') + ' ',
+    h('a', { href: enlace, target: '_blank', rel: 'noopener noreferrer', texto: tr('☕ invítame a un café') }),
+  ] : []));
 }
 
 function refrescarCuentas() {
@@ -264,9 +290,11 @@ function pintarBienvenida() {
     h('p', { texto: tr('{app} manda cada consulta a la IA gratuita más capaz para esa tarea, pregunta a varias cuando conviene contrastar y te enseña en vivo a quién consulta.', { app: APP }) }),
     ideas,
     h('p', { clase: 'estado-ias' }),
+    h('p', { clase: 'donar' }),
     h('p', { clase: 'idioma-actual' },
       h('a', { href: '#', lang: idioma(), texto: IDIOMAS[idioma()], 'aria-label': `${tr('Idioma')}: ${IDIOMAS[idioma()]}`, title: tr('Cambiar de idioma'), alClick: e => { e.preventDefault(); abrirIAs(); } }))));
   refrescarCuentas();
+  pintarDonar();
 }
 
 // ---------- Adjuntos ----------
@@ -575,7 +603,9 @@ function pintarTurno(turno) {
   }
   if (turno.error) piezas.push(h('div', { clase: 'fallo-general', role: 'alert', texto: turno.error }));
   if (turno.imagen) {
-    const imagen = h('img', { alt: turno.imagen.descripcion, width: 512, height: 512 });
+    const imagen = turno.imagen.video
+      ? h('video', { controls: true, playsinline: true, preload: 'metadata', 'aria-label': turno.imagen.descripcion })
+      : h('img', { alt: turno.imagen.descripcion, width: 512, height: 512 });
     direccionDe(turno.imagen.id).then(url => {
       if (url) imagen.src = url;
       else imagen.replaceWith(h('p', { clase: 'vacio', texto: tr('La imagen ya no está en la estantería.') }));
@@ -667,9 +697,11 @@ async function guardarProducidos(resultado, turno) {
     }
   }
   if (resultado.imagen) {
-    const nombre = `imagen-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.jpg`;
+    const marca = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    const tipoHecho = resultado.imagen.blob.type || '';
+    const nombre = resultado.imagen.video ? `video-${marca}.mp4` : `imagen-${marca}.${tipoHecho.includes('png') ? 'png' : tipoHecho.includes('webp') ? 'webp' : 'jpg'}`;
     const { meta, guardado } = await alEstante(nombre, resultado.imagen.blob, resultado.imagen.descripcion, 'imagen');
-    turno.imagen = { id: meta.id, nombre: meta.nombre, descripcion: resultado.imagen.descripcion };
+    turno.imagen = { id: meta.id, nombre: meta.nombre, descripcion: resultado.imagen.descripcion, video: Boolean(resultado.imagen.video) };
     sinGuardar ||= !guardado;
   }
   if (sinGuardar) turno.avisos.push(tr('El navegador no deja almacenar archivos: lo generado solo estará disponible hasta que cierres la página. Descárgalo si lo quieres conservar.'));
@@ -1035,10 +1067,11 @@ function importarClaves() {
     return false;
   }
   const validas = Object.entries(datos && typeof datos === 'object' ? datos : {})
-    .filter(([servicio, clave]) => SERVICIOS[servicio] && !SERVICIOS[servicio].sinClave && typeof clave === 'string' && /^[\w.-]{10,300}$/.test(clave));
+    .filter(([servicio, clave]) => Object.hasOwn(SERVICIOS, servicio) && !SERVICIOS[servicio].sinClave && typeof clave === 'string' && /^[\w.-]{10,300}$/.test(clave))
+    .filter(([servicio]) => !estado.claves[servicio]);      // un enlace nunca sustituye una clave que ya tienes
   if (!validas.length) { avisoGeneral(tr('El enlace de claves no es válido.')); return false; }
   const nombres = validas.map(([servicio]) => SERVICIOS[servicio].nombre).join(', ');
-  if (!confirm(tr('Este enlace trae claves para: {servicios}. ¿Guardarlas en este aparato? Acepta solo si el enlace lo has creado tú.', { servicios: nombres }))) return false;
+  if (!confirm(tr('Este enlace trae claves para: {servicios}. ¿Guardarlas en este aparato? Acepta solo si el enlace lo has creado tú: si lo creó otra persona, tus consultas irían a sus cuentas y podría verlas.', { servicios: nombres }))) return false;
   estado.claves = { ...estado.claves, ...Object.fromEntries(validas) };
   guardar('claves', estado.claves);
   for (const [servicio] of validas) cupos.perdonar(servicio);
@@ -1131,6 +1164,7 @@ function enchufar() {
     if (evento.dataTransfer?.files.length) { evento.preventDefault(); adjuntar([...evento.dataTransfer.files]); }
   });
   prepararDictado();
+  window.addEventListener('orchestria-android', pintarDonar);      // la aplicación acaba de dar su llave
   // Un enlace con claves que llega con la aplicación ya abierta (no recarga la página).
   window.addEventListener('hashchange', () => {
     if (importarClaves()) cargarCatalogo(true).catch(error => console.error(error));

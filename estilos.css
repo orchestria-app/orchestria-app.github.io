@@ -558,3 +558,8 @@ body.documento h1 { font-size: 1.6rem; line-height: 1.25; }
 
 /* Las tablas no parten las palabras: si no caben, se desliza la tabla. */
 .texto table th, .texto table td { overflow-wrap: normal; word-break: normal; min-width: 6.5em; }
+
+.imagen-hecha video { display: block; max-width: min(100%, 512px); border-radius: 14px; border: 1px solid var(--borde2); background: #000; }
+
+.donar { font-size: 0.86rem; color: var(--tenue); margin-top: 10px; }
+.donar:empty { display: none; }

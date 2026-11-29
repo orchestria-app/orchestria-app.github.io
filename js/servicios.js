@@ -17,6 +17,14 @@ export const SERVICIOS = {
     requisito: porTraducir('No pide clave ni cuenta. Es la IA de arranque: sencilla, para empezar sin configurar nada.'),
     tope: {},
   },
+  pollen: {
+    nombre: 'Pollinations (con clave)', sigla: 'Pn', color: '#b8f28b',
+    chat: 'https://gen.pollinations.ai/v1/chat/completions',
+    modelos: 'https://gen.pollinations.ai/v1/models',
+    pagina: 'https://enter.pollinations.ai/keys',
+    requisito: porTraducir('Cuenta gratuita. Da generadores de imagen fiables, edición de imágenes y muchos modelos de texto.'),
+    tope: {}, soloGratis: true, uso: true,
+  },
   groq: {
     nombre: 'Groq', sigla: 'Gq', color: '#ff7a59',
     chat: 'https://api.groq.com/openai/v1/chat/completions',
@@ -99,7 +107,7 @@ export const SERVICIOS = {
 };
 
 // Orden en que se enseñan en «Mis IAs».
-export const ORDEN = ['pollinations', 'groq', 'gemini', 'openrouter', 'mistral', 'cohere', 'cerebras', 'openai', 'deepseek', 'xai'];
+export const ORDEN = ['pollinations', 'pollen', 'groq', 'gemini', 'openrouter', 'mistral', 'cohere', 'cerebras', 'openai', 'deepseek', 'xai'];
 
 /** ¿Se puede usar este servicio con las claves que hay? */
 export function utilizable(servicio, claves) {

@@ -373,18 +373,3 @@ export function fabricar(archivo) {
   if (ext === 'xlsx') return { blob: new Blob([crearXlsx(archivo.contenido)], { type: tipo }), tipo, texto: archivo.contenido };
   return { blob: new Blob([archivo.contenido], { type: tipo }), tipo, texto: archivo.contenido };
 }
-
-// ---------- Imágenes ----------
-
-/** Pide una imagen a Pollinations (gratis, sin clave). Devuelve un Blob. */
-export async function generarImagen(descripcion, { red = fetch, senal = null, ancho = 1024, alto = 1024 } = {}) {
-  const semilla = Math.floor(Math.random() * 1e9);
-  const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(descripcion.slice(0, 900))
-    + `?width=${ancho}&height=${alto}&nologo=true&seed=${semilla}`;
-  const propio = AbortSignal.timeout(90000);
-  const respuesta = await red(url, { signal: senal && AbortSignal.any ? AbortSignal.any([propio, senal]) : propio });
-  if (!respuesta.ok) throw new Error(tr('el generador de imágenes contesta con el error {codigo}', { codigo: respuesta.status }));
-  const blob = await respuesta.blob();
-  if (!/^image\//.test(blob.type) || blob.size < 2000) throw new Error(tr('el generador no ha devuelto una imagen'));
-  return blob;
-}

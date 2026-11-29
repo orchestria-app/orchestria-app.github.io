@@ -89,6 +89,10 @@ const R = {
   ),
 };
 
+// Órdenes de retocar una imagen que se adjunta (en los cinco idiomas, sin tildes).
+const EDITA = /\b(dibuja(le|me)?|pinta(le)?|anade(le)?|agrega(le)?|pon(le|me)?|quita(le)?|borra(le)?|edita(la)?|retoca(la)?|recrea(la)?|convierte(la)?|transforma(la)?|cambia(le)?|add|draw|remove|erase|edit|retouch|replace|ajoute|dessine|enleve|retouche|remplace|zeichne|entferne|ersetze|bearbeite|desenhe|adicione|remova|retoque|troque)\b/;
+const VIDEO = /\b((genera|crea|haz|hazme|generame|creame|quiero|necesito|make|create|generate|cree|creez|genere|erstelle|erzeuge|mach|crie|gere|faca)( me| mir)? (un |una |a |an |une? |ein(en)? |um )?(video|clip|animacion|animation|animacao))/;
+
 /**
  * Qué clase de consulta es. Devuelve:
  * { tipo, dificultad (1 a 3), ve, red, delicada, tokens }
@@ -98,7 +102,10 @@ export function clasificar(texto, adjuntos = []) {
   const conImagen = adjuntos.some(a => a.clase === 'imagen');
   const letrasAdjuntas = adjuntos.reduce((suma, a) => suma + (a.texto ? a.texto.length : 0), 0);
   let tipo = 'saber';
-  if (R.imagen.test(t) && !conImagen) tipo = 'imagen';
+  if (VIDEO.test(t)) tipo = 'video';
+  else if (R.imagen.test(t) && !conImagen) tipo = 'imagen';
+  // Con una imagen adjunta, una orden de dibujar o retocar es un encargo de imagen; una pregunta, no.
+  else if (conImagen && EDITA.test(t) && !t.includes('?')) tipo = 'imagen';
   else if (R.codigo.test(t)) tipo = 'codigo';
   else if (R.traducir.test(t)) tipo = 'traducir';
   else if (R.razonar.test(t)) tipo = 'razonar';
@@ -113,7 +120,7 @@ export function clasificar(texto, adjuntos = []) {
 
   const delicada = R.delicada.test(t);
   if (delicada && dificultad < 2) dificultad = 2;
-  const red = R.red.test(t) && !['codigo', 'traducir', 'imagen', 'charla'].includes(tipo);
+  const red = R.red.test(t) && !['codigo', 'traducir', 'imagen', 'video', 'charla'].includes(tipo);
   const tokens = Math.ceil((texto.length + letrasAdjuntas) / 3.5) + adjuntos.filter(a => a.clase === 'imagen').length * 800;
   return { tipo, dificultad, ve: conImagen, red, delicada, tokens };
 }

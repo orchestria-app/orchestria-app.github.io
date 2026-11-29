@@ -13,14 +13,17 @@
 </head>
 <body>
 <script>
-  addEventListener('message', function recibir(evento) {
+  // Dentro del marco aislado de la aplicación el origen es opaco («null»). Si no lo es, alguien ha
+  // cargado este archivo por su cuenta: no se escucha a nadie, para que no pueda ejecutar nada con
+  // el origen de la aplicación.
+  if (self.origin === 'null') addEventListener('message', function recibir(evento) {
     if (evento.source !== parent || !evento.data || typeof evento.data.pagina !== 'string') return;
     removeEventListener('message', recibir);
     document.open();
     document.write(evento.data.pagina);
     document.close();
   });
-  parent.postMessage({ vistaLista: true }, '*');
+  if (self.origin === 'null') parent.postMessage({ vistaLista: true }, '*');
 </script>
 </body>
 </html>
