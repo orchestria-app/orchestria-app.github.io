@@ -574,3 +574,51 @@ body.documento h1 { font-size: 1.6rem; line-height: 1.25; }
 .estado-candado:empty { display: none; }
 button.enlace { background: none; border: 0; padding: 8px 0 0; color: var(--tenue); font: inherit; font-size: 0.86rem; text-decoration: underline; cursor: pointer; }
 button.enlace:hover { color: var(--cian); }
+
+/* ---------- Cupo gratuito de cada servicio: qué da, cuánto llevas y cuándo se reinicia ---------- */
+.cupo { margin: 8px 0 10px; padding: 8px 12px; border-left: 3px solid var(--cian2); background: var(--panel2); border-radius: 0 10px 10px 0; }
+.cupo p { margin: 3px 0; font-size: 0.86rem; }
+.cupo .cupo-que { color: var(--tenue); }
+.cupo .cupo-real { color: var(--cian); font-weight: 600; }
+.cupo .cupo-reinicio { color: var(--ambar); }
+.cupo .cupo-aviso { color: var(--ambar); font-style: italic; }
+.cupo-titulo { margin: 12px 0 4px; font-size: 0.95rem; }
+.cupo-lista { list-style: none; margin: 0 0 8px; padding: 0; }
+.cupo-lista li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 0; border-bottom: 1px solid var(--panel2); font-size: 0.86rem; }
+.cupo-lista li span:not(.chapa) { color: var(--texto); }
+.cupo-lista li small { flex-basis: 100%; padding-left: 34px; color: var(--ambar); }
+
+/* ---------- «Mis IAs» en filas plegables: cerradas, un renglón por servicio ---------- */
+details.servicio { padding: 0; margin-bottom: 8px; }
+details.servicio > summary { display: flex; align-items: center; gap: 10px; padding: 9px 12px; min-height: 50px; cursor: pointer; list-style: none; border-radius: 12px; }
+details.servicio > summary::-webkit-details-marker { display: none; }
+details.servicio > summary:hover { background: var(--panel2); }
+details.servicio > summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: 0 4px 4px 2px; border-right: 2px solid var(--tenue); border-bottom: 2px solid var(--tenue); transform: rotate(45deg); transition: transform 0.2s; }
+details.servicio[open] > summary::after { transform: rotate(225deg); margin-bottom: -4px; }
+details.servicio > summary .chapa { width: 30px; height: 30px; flex: none; }
+details.servicio > summary > .i { width: 22px; height: 22px; margin: 0 4px; color: var(--cian); flex: none; }
+details.servicio > summary h3 { flex: 1; min-width: 0; font-size: 0.98rem; }
+details.servicio > summary .rasgo { flex: none; }
+details.servicio > summary .marca-estado { flex: none; max-width: 46%; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.servicio > .dentro { padding: 10px 12px 12px; border-top: 1px solid var(--borde); }
+details.servicio > .dentro > p:first-child { margin-top: 0; }
+details.servicio.suelto { background: transparent; border-style: dashed; }
+details.servicio.grupo details.servicio { background: var(--panel); }
+.marca-estado.conectar { color: var(--cian); border: 1px solid var(--cian2); border-radius: 99px; padding: 3px 10px; font-family: inherit; font-size: 0.8rem; }
+.grupo-ias { margin: 18px 2px 8px; font-size: 0.76rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.09em; color: var(--tenue); }
+.ventana .cuerpo > .grupo-ias + p { margin-bottom: 8px; font-size: 0.86rem; }
+.panel-contador { border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; background: var(--fondo); }
+.panel-contador small { display: block; margin-top: 4px; color: var(--tenue); font-size: 0.8rem; }
+ul.nota-privada { border-top: 0; margin: 0; padding: 0 0 0 1.2em; }
+ul.nota-privada li { margin: 4px 0; }
+
+/* El cupo de hoy, compacto: un renglón por servicio y el reinicio a la derecha. */
+.panel-contador .cupo-titulo { margin: 10px 0 2px; font-size: 0.76rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.09em; color: var(--tenue); }
+.panel-contador .cupo-lista { margin: 0 0 6px; }
+.panel-contador .cupo-lista li { padding: 4px 0; gap: 2px 8px; font-size: 0.82rem; }
+.panel-contador .cupo-lista .chapa { width: 22px; height: 22px; font-size: 0.6rem; border-radius: 6px; }
+.panel-contador .cupo-lista li span:not(.chapa) { color: var(--tenue); }
+.panel-contador .cupo-lista li small { flex: 1 1 auto; flex-basis: auto; padding-left: 0; text-align: right; color: var(--tenue); font-size: 0.74rem; }
+@media (max-width: 640px) {
+  .panel-contador .cupo-lista li small { flex-basis: 100%; text-align: left; padding-left: 30px; }
+}

@@ -273,6 +273,7 @@ export async function atender(peticion, mundo, alAvisar = () => {}) {
       const hecha = esVideo
         ? await crearVideo(descripcion, opciones)
         : await crearImagen(descripcion, { ...opciones, referencias: recrear ? [] : referencias });
+      cupos?.imagen(clavePollen ? 'pollen' : 'pollinations');
       if (recrear) avisos.push(tr('Sin la clave gratuita de Pollinations no puedo editar tu imagen: he dibujado una nueva a partir de su descripción. Añade esa clave en «Mis IAs» para editar la original.'));
       avisar({ ...nodo, detalle: String(hecha.modelo).replace(/^[^/]+\//, ''), estado: 'hecho', ms: Date.now() - inicio });
       return cerrar({ analisis, plan, respuestas: [], veredicto: null, fuentes: [], imagen: { blob: hecha.blob, descripcion, video: esVideo, modelo: hecha.modelo }, avisos });

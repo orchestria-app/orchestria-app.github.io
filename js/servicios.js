@@ -3,6 +3,12 @@
 // Solo entran servicios que dejan llamarse desde una página web (permiso CORS), comprobado
 // el 29 de noviembre de 2026. NVIDIA y GitHub Models no lo dejan y por eso no están.
 // Todos hablan el mismo idioma (el formato de «chat completions» de OpenAI).
+//
+// `cupo`: qué da gratis cada uno y cuándo se reinicia, según su documentación del 29-11-2026
+// (comprobado ese día además: OpenRouter dice el cupo de hoy en /api/v1/key; Groq y Cohere mandan
+// cabeceras con lo que queda, pero no dejan leerlas desde una página web). Reinicio: 'pacifico'
+// (cada día a medianoche de California, Gemini), 'utc' (cada día a medianoche UTC), 'continuo'
+// (se recarga minuto a minuto), 'mensual', 'unico' (crédito que no se renueva) o 'saldo'.
 
 import { porTraducir } from './idioma.js';
 
@@ -17,6 +23,7 @@ export const SERVICIOS = {
     modelos: 'https://text.pollinations.ai/models',
     sinClave: true,
     requisito: porTraducir('No pide clave ni cuenta. Es la IA de arranque: sencilla, para empezar sin configurar nada.'),
+    cupo: { reinicio: 'continuo', texto: porTraducir('No publica su cupo: deja una consulta cada pocos segundos. Sus imágenes llevan marca de agua.') },
     tope: {},
   },
   pollen: {
@@ -25,6 +32,7 @@ export const SERVICIOS = {
     modelos: 'https://gen.pollinations.ai/v1/models',
     pagina: 'https://enter.pollinations.ai/keys',
     requisito: porTraducir('Cuenta gratuita. Da generadores de imagen fiables, edición de imágenes y muchos modelos de texto.'),
+    cupo: { reinicio: 'saldo', texto: porTraducir('Gasta de tu saldo de Pollinations, en dólares: se gana con sus misiones o se recarga. No hay un regalo diario fijo.') },
     tope: {}, soloGratis: true, uso: true,
   },
   groq: {
@@ -33,6 +41,7 @@ export const SERVICIOS = {
     modelos: 'https://api.groq.com/openai/v1/models',
     pagina: 'https://console.groq.com/keys',
     requisito: porTraducir('Cuenta gratuita, sin tarjeta. Es la más rápida.'),
+    cupo: { reinicio: 'continuo', texto: porTraducir('Por cada modelo: 1.000 consultas al día, entre 100.000 y 500.000 tokens al día y unos 8.000 tokens por minuto.') },
     tope: { tokensDia: 200000, peticionesDia: 1000 },
     maxEntrada: 6500,        // el plan gratuito admite unos 8.000 tokens por minuto y modelo
     uso: true, rapido: true,
@@ -43,6 +52,7 @@ export const SERVICIOS = {
     modelos: 'https://generativelanguage.googleapis.com/v1beta/openai/models',
     pagina: 'https://aistudio.google.com/apikey',
     requisito: porTraducir('Cuenta de Google, sin tarjeta. Lee imágenes y documentos largos.'),
+    cupo: { reinicio: 'pacifico', texto: porTraducir('Google no publica las cifras: unas 20 consultas al día en los modelos «flash» y unas 500 en los «flash-lite». Los «pro» no son gratuitos.') },
     tope: {},
     uso: true,
   },
@@ -53,6 +63,7 @@ export const SERVICIOS = {
     pagina: 'https://openrouter.ai/settings/keys',
     requisito: porTraducir('Cuenta gratuita, sin tarjeta. Unas cincuenta consultas al día entre todos sus modelos gratuitos.'),
     solo: /:free$|^openrouter\/free$/,
+    cupo: { reinicio: 'utc', texto: porTraducir('50 consultas al día entre todos sus modelos gratuitos (1.000 si alguna vez has comprado 10 $ de crédito), y 20 por minuto.') },
     tope: { peticionesDia: 50, compartido: true },
     uso: true,
   },
@@ -61,7 +72,8 @@ export const SERVICIOS = {
     chat: 'https://api.mistral.ai/v1/chat/completions',
     modelos: 'https://api.mistral.ai/v1/models',
     pagina: 'https://console.mistral.ai/api-keys',
-    requisito: porTraducir('Cuenta gratuita. A veces pide activar un plan: elige el gratuito («Experiment»).'),
+    requisito: porTraducir('Cuenta gratuita. Puede pedir que actives el pago para usar la API.'),
+    cupo: { reinicio: 'mensual', texto: porTraducir('Mistral dice ahora que su modo gratuito no incluye la API. Si tu clave contesta, tiene un cupo mensual que solo se ve en su panel.') },
     tope: {},
   },
   cohere: {
@@ -70,14 +82,16 @@ export const SERVICIOS = {
     modelos: 'https://api.cohere.com/v1/models?endpoint=chat&page_size=200',
     pagina: 'https://dashboard.cohere.com/api-keys',
     requisito: porTraducir('Cuenta gratuita, clave de prueba: mil consultas al mes.'),
-    tope: { peticionesDia: 33, compartido: true },
+    cupo: { reinicio: 'mensual', texto: porTraducir('Clave de prueba: 1.000 consultas al mes entre todos sus modelos, y 20 por minuto.') },
+    tope: { peticionesMes: 1000, compartido: true },
   },
   cerebras: {
     nombre: 'Cerebras', sigla: 'Ce', color: '#5eead4',
     chat: 'https://api.cerebras.ai/v1/chat/completions',
     modelos: 'https://api.cerebras.ai/v1/models',
     pagina: 'https://cloud.cerebras.ai',
-    requisito: porTraducir('Muy rápida, pero puede pedir tarjeta para dar el crédito de prueba. Si la pide, déjala sin poner.'),
+    requisito: porTraducir('Muy rápida, pero ya no es gratis para siempre: pide tarjeta y da un crédito de prueba de 5 $ que caduca a los 30 días.'),
+    cupo: { reinicio: 'unico', texto: porTraducir('Mientras dure el crédito de prueba: hasta un millón de tokens al día. Al acabarse, deja de contestar hasta que pagues.') },
     tope: { tokensDia: 1000000 },
     rapido: true,
   },

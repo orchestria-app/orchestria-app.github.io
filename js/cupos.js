@@ -10,6 +10,37 @@ const DIA = 24 * 3600 * 1000;
 
 function hoy(ahora) { return new Date(ahora).toISOString().slice(0, 10); }
 
+/** Zona en la que cambia el día de cada servicio: Gemini a medianoche de California; el resto, en UTC. */
+function zonaDe(servicio) { return SERVICIOS[servicio]?.cupo?.reinicio === 'pacifico' ? 'America/Los_Angeles' : 'UTC'; }
+
+const formatos = {};
+/** Partes de la fecha y hora en una zona: { dia: '2026-11-29', mes: '2026-11', segundos del día }. */
+function enZona(ahora, zona) {
+  if (zona === 'UTC') {
+    const d = new Date(ahora);
+    return { dia: hoy(ahora), mes: hoy(ahora).slice(0, 7), segundos: d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds() };
+  }
+  formatos[zona] ||= new Intl.DateTimeFormat('en-CA', { timeZone: zona, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const p = Object.fromEntries(formatos[zona].formatToParts(new Date(ahora)).map(x => [x.type, x.value]));
+  return { dia: `${p.year}-${p.month}-${p.day}`, mes: `${p.year}-${p.month}`, segundos: +p.hour * 3600 + +p.minute * 60 + +p.second };
+}
+
+/** El día de cuenta de un servicio («2026-11-29»), en su propia zona. */
+export function diaDe(servicio, ahora) { return enZona(ahora, zonaDe(servicio)).dia; }
+
+/**
+ * Cuándo se reinicia el cupo gratuito de un servicio: { tipo, hora }. `hora` (milisegundos) solo
+ * en los que cambian a una hora fija cada día. Tipos: 'diario', 'continuo', 'mensual', 'unico', 'saldo', ''.
+ */
+export function reinicioDe(servicio, ahora) {
+  const tipo = SERVICIOS[servicio]?.cupo?.reinicio || '';
+  if (tipo === 'pacifico' || tipo === 'utc') {
+    const { segundos } = enZona(ahora, zonaDe(servicio));
+    return { tipo: 'diario', hora: ahora - (ahora % 1000) + (86400 - segundos) * 1000 };
+  }
+  return { tipo, hora: 0 };
+}
+
 /** Segundos de espera que pide un aviso de error, o null si no lo dice. */
 export function esperaDelAviso(texto) {
   const t = String(texto || '');
@@ -27,15 +58,38 @@ export function esperaDelAviso(texto) {
 export function crearCupos(estado = {}, reloj = () => Date.now(), alCambiar = () => {}) {
   if (!estado.modelos || typeof estado.modelos !== 'object') estado.modelos = {};
   if (!estado.servicios || typeof estado.servicios !== 'object') estado.servicios = {};
+  for (const caja of ['meses', 'imagenes', 'reales']) if (!estado[caja] || typeof estado[caja] !== 'object' || Array.isArray(estado[caja])) estado[caja] = {};
 
   function ficha(clave) {
     const nueva = () => ({ dia: '', peticiones: 0, tokens: 0, hasta: 0, motivo: '', fallos: 0, media: 0 });
     let f = estado.modelos[clave];
     if (!f || typeof f !== 'object') f = estado.modelos[clave] = nueva();      // nueva, o guardada con un formato estropeado
     for (const [campo, valor] of Object.entries(nueva())) if (typeof f[campo] !== typeof valor) f[campo] = valor;
-    const dia = hoy(reloj());
+    const dia = diaDe(clave.split(':', 1)[0], reloj());
     if (f.dia !== dia) { f.dia = dia; f.peticiones = 0; f.tokens = 0; f.fallos = 0; }
     return f;
+  }
+
+  /** Lo gastado este mes en un servicio (para los cupos mensuales, como el de Cohere). */
+  function delMes(servicio) {
+    const mes = enZona(reloj(), zonaDe(servicio)).mes;
+    let m = estado.meses[servicio];
+    if (!m || typeof m !== 'object' || m.mes !== mes || typeof m.peticiones !== 'number' || typeof m.tokens !== 'number') m = estado.meses[servicio] = { mes, peticiones: 0, tokens: 0 };
+    return m;
+  }
+
+  /** Imágenes hechas hoy con un servicio. */
+  function imagenesDe(servicio) {
+    const dia = diaDe(servicio, reloj());
+    let m = estado.imagenes[servicio];
+    if (!m || typeof m !== 'object' || m.dia !== dia || typeof m.n !== 'number') m = estado.imagenes[servicio] = { dia, n: 0 };
+    return m;
+  }
+
+  /** Lo que el propio servicio ha dicho de su cupo, si es de hoy. */
+  function realDe(servicio) {
+    const r = estado.reales[servicio];
+    return r && typeof r === 'object' && r.dia === diaDe(servicio, reloj()) ? r : null;
   }
 
   function descansar(f, segundos, motivo) {
@@ -51,6 +105,9 @@ export function crearCupos(estado = {}, reloj = () => Date.now(), alCambiar = ()
       const f = ficha(clave);
       f.peticiones += 1;
       f.tokens += tokens;
+      const mes = delMes(clave.split(':', 1)[0]);
+      mes.peticiones += 1;
+      mes.tokens += tokens;
       f.fallos = Math.max(0, f.fallos - 1);
       if (ms) f.media = f.media ? Math.round(f.media * 0.7 + ms * 0.3) : ms;
       alCambiar();
@@ -96,6 +153,39 @@ export function crearCupos(estado = {}, reloj = () => Date.now(), alCambiar = ()
       return frase;
     },
 
+    /** Una imagen o vídeo hecho con un servicio. */
+    imagen(servicio) { imagenesDe(servicio).n += 1; alCambiar(); },
+
+    /**
+     * Lo que dice el propio servicio de su cupo: { quedan, limite } en consultas de hoy, o { saldo }
+     * en dólares. Vale hasta que cambie el día de ese servicio.
+     */
+    real(servicio, datos) {
+      const limpio = {};
+      for (const campo of ['quedan', 'limite', 'saldo']) if (Number.isFinite(datos?.[campo])) limpio[campo] = datos[campo];
+      if (!Object.keys(limpio).length) return;
+      estado.reales[servicio] = { ...limpio, dia: diaDe(servicio, reloj()), hora: reloj() };
+      alCambiar();
+    },
+
+    /**
+     * El cupo de un servicio para enseñarlo: lo gastado hoy y este mes, las imágenes de hoy,
+     * lo que dice el servicio (si lo dice) y cuándo se reinicia.
+     */
+    deServicio(servicio) {
+      const dia = diaDe(servicio, reloj());
+      const hoyMismo = Object.entries(estado.modelos).filter(([c, o]) => c.startsWith(servicio + ':') && o && o.dia === dia);
+      const mes = delMes(servicio);
+      return {
+        peticiones: hoyMismo.reduce((s, [, o]) => s + (o.peticiones || 0), 0),
+        tokens: hoyMismo.reduce((s, [, o]) => s + (o.tokens || 0), 0),
+        imagenes: imagenesDe(servicio).n,
+        mes: { peticiones: mes.peticiones, tokens: mes.tokens },
+        real: realDe(servicio),
+        reinicio: reinicioDe(servicio, reloj()),
+      };
+    },
+
     /** Una IA a la que hubo que adelantar porque tardaba: se apunta su lentitud, sin castigarla más. */
     lenta(clave, ms) {
       const f = ficha(clave);
@@ -126,13 +216,18 @@ export function crearCupos(estado = {}, reloj = () => Date.now(), alCambiar = ()
       const f = ficha(clave);
       let peticiones = f.peticiones;
       if (tope.compartido) {
-        const dia = hoy(reloj());
+        const dia = diaDe(servicio, reloj());
         peticiones = Object.entries(estado.modelos)
           .filter(([otra, o]) => otra.startsWith(servicio + ':') && o.dia === dia)
           .reduce((suma, [, o]) => suma + o.peticiones, 0);
       }
+      // Si el servicio ha dicho su cupo de hoy, manda lo que dice él.
+      const real = realDe(servicio);
+      const limite = real?.limite || tope.peticionesDia;
+      if (real && Number.isFinite(real.quedan) && real.limite) peticiones = Math.max(peticiones, real.limite - real.quedan);
       const partes = [];
-      if (tope.peticionesDia) partes.push(peticiones / tope.peticionesDia);
+      if (limite) partes.push(peticiones / limite);
+      if (tope.peticionesMes) partes.push(delMes(servicio).peticiones / tope.peticionesMes);
       if (tope.tokensDia) partes.push(f.tokens / tope.tokensDia);
       return partes.length ? Math.min(1, Math.max(...partes)) : 0;
     },
@@ -145,7 +240,6 @@ export function crearCupos(estado = {}, reloj = () => Date.now(), alCambiar = ()
     resumen(modelos) {
       const NOMINAL = 150000;
       const POR_CONSULTA = 2500;
-      const dia = hoy(reloj());
       const filas = {};
       const contados = new Set();
       let usados = 0;
@@ -158,15 +252,20 @@ export function crearCupos(estado = {}, reloj = () => Date.now(), alCambiar = ()
         const peso = Math.round((m.nota / 5) ** 2 * 10) / 10;
         usados += f.tokens;
         if (datos.dePago) { filas[m.clave] = { usados: f.tokens, capacidad: 0, quedan: 0, peso, estimada: false, descansa: false, dePago: true }; continue; }
-        let capacidad = tope.tokensDia || (tope.peticionesDia ? tope.peticionesDia * POR_CONSULTA : 0);
+        const dia = diaDe(m.servicio, reloj());
+        const real = realDe(m.servicio);
+        const peticionesDia = real?.limite || tope.peticionesDia;
+        let capacidad = tope.tokensDia || (peticionesDia ? peticionesDia * POR_CONSULTA : tope.peticionesMes ? tope.peticionesMes * POR_CONSULTA : 0);
         const estimada = !capacidad;
         if (estimada) capacidad = NOMINAL;
         let gastados = f.tokens;
         const descansa = this.vuelve(m.clave) > 0;
         if (tope.compartido) {
           // El cupo es de todo el servicio: se cuenta una vez, con el peso de su mejor modelo (el primero).
-          gastados = Object.entries(estado.modelos).filter(([c, o]) => c.startsWith(m.servicio + ':') && o && o.dia === dia)
-            .reduce((s, [, o]) => s + (o.tokens || 0), 0);
+          gastados = tope.peticionesMes && !peticionesDia ? delMes(m.servicio).peticiones * POR_CONSULTA
+            : Object.entries(estado.modelos).filter(([c, o]) => c.startsWith(m.servicio + ':') && o && o.dia === dia)
+              .reduce((s, [, o]) => s + (o.tokens || 0), 0);
+          if (real && Number.isFinite(real.quedan) && real.limite) gastados = Math.max(gastados, (real.limite - real.quedan) * POR_CONSULTA);
           const quedan = descansa ? 0 : Math.max(0, capacidad - gastados);
           filas[m.clave] = { usados: f.tokens, capacidad, quedan, peso, estimada, descansa, compartido: true };
           if (contados.has(m.servicio)) continue;

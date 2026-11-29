@@ -195,6 +195,80 @@ function corto(n) {
   return n >= 1e6 ? cifra(n / 1e6, 'M') : n >= 1000 ? cifra(n / 1000, 'k') : String(Math.round(n));
 }
 
+/** Cuándo se reinicia el cupo gratuito de un servicio, en una frase. */
+function fraseReinicio(servicio) {
+  const r = cupos.deServicio(servicio).reinicio;
+  if (r.tipo === 'diario') return tr('Se reinicia cada día a las {hora}', { hora: hora(r.hora) });
+  return {
+    continuo: tr('Se recarga sola, poco a poco, minuto a minuto'),
+    mensual: tr('Se reinicia cada mes'),
+    unico: tr('No se reinicia: es un crédito de una sola vez'),
+    saldo: tr('No se reinicia: gastas de tu saldo'),
+  }[r.tipo] || '';
+}
+
+/** Lo gastado hoy en un servicio, y lo que dice él mismo si lo dice: «3 consultas · 4,1 k tokens · 1 imagen». */
+function fraseGastoHoy(servicio) {
+  const c = cupos.deServicio(servicio);
+  const partes = [plural('{n} consulta', '{n} consultas', c.peticiones), tr('{n} tokens', { n: corto(c.tokens) })];
+  if (c.imagenes) partes.push(plural('{n} imagen', '{n} imágenes', c.imagenes));
+  return partes.join(' · ');
+}
+
+/** Las líneas del cupo de un servicio para «Mis IAs». */
+function bloqueCupo(servicio) {
+  const datos = SERVICIOS[servicio];
+  if (!datos.cupo) return null;
+  const c = cupos.deServicio(servicio);
+  const lineas = [h('p', { clase: 'cupo-que', texto: tr(datos.cupo.texto) }),
+    h('p', { texto: tr('Hoy llevas: {lista}', { lista: fraseGastoHoy(servicio) }) })];
+  if (datos.cupo.reinicio === 'mensual') {
+    lineas.push(h('p', { texto: datos.tope?.peticionesMes
+      ? tr('Este mes: {n} de {tope} consultas', { n: c.mes.peticiones, tope: datos.tope.peticionesMes.toLocaleString(idioma()) })
+      : plural('Este mes: {n} consulta', 'Este mes: {n} consultas', c.mes.peticiones) }));
+  }
+  if (c.real?.limite) lineas.push(h('p', { clase: 'cupo-real', texto: tr('Dato de {nombre}: te quedan {quedan} de {limite} consultas hoy', { nombre: datos.nombre, quedan: c.real.quedan, limite: c.real.limite }) }));
+  if (Number.isFinite(c.real?.saldo)) lineas.push(h('p', { clase: 'cupo-real', texto: tr('Dato de {nombre}: te quedan {saldo} $ de saldo', { nombre: datos.nombre, saldo: c.real.saldo.toLocaleString(idioma(), { maximumFractionDigits: 2 }) }) }));
+  if (avisosCupo[servicio]) lineas.push(h('p', { clase: 'cupo-aviso', texto: avisosCupo[servicio] }));
+  const reinicio = fraseReinicio(servicio);
+  if (reinicio) lineas.push(h('p', { clase: 'cupo-reinicio', texto: '↻ ' + reinicio }));
+  return h('div', { clase: 'cupo', role: 'group', 'aria-label': tr('Cupo gratuito de {nombre}', { nombre: datos.nombre }) }, ...lineas);
+}
+
+// Lo que no se pudo preguntar a un servicio sobre su cupo: se dice, no se calla.
+const avisosCupo = {};
+
+/**
+ * Pregunta su cupo real a los servicios que lo dicen desde una página web: OpenRouter (consultas
+ * gratuitas de hoy) y Pollinations con clave (saldo). Devuelve true si algo ha cambiado.
+ */
+async function consultarCupos() {
+  if (DEMO) return false;
+  const tareas = [];
+  if (estado.claves.openrouter) {
+    tareas.push((async () => {
+      const r = await estado.red('https://openrouter.ai/api/v1/key', { headers: { Authorization: `Bearer ${estado.claves.openrouter}` }, signal: AbortSignal.timeout(15000) });
+      if (!r.ok) throw new Error(tr('error {codigo}', { codigo: r.status }));
+      const libre = (await r.json())?.data?.free_model_daily_requests;
+      if (!Number.isFinite(libre?.remaining) || !Number.isFinite(libre?.limit)) throw new Error(tr('no lo dice'));
+      cupos.real('openrouter', { quedan: libre.remaining, limite: libre.limit });
+    })().then(() => { delete avisosCupo.openrouter; }, error => { avisosCupo.openrouter = tr('No se ha podido preguntar el cupo a {nombre}: {motivo}', { nombre: 'OpenRouter', motivo: error.message }); }));
+  }
+  if (estado.claves.pollen) {
+    tareas.push((async () => {
+      const r = await estado.red('https://gen.pollinations.ai/account/balance', { headers: { Authorization: `Bearer ${estado.claves.pollen}` }, signal: AbortSignal.timeout(15000) });
+      if (r.status === 401 || r.status === 403) throw new Error(tr('tu clave no tiene permiso para ver el saldo'));
+      if (!r.ok) throw new Error(tr('error {codigo}', { codigo: r.status }));
+      const saldo = Number((await r.json())?.balance);
+      if (!Number.isFinite(saldo)) throw new Error(tr('no lo dice'));
+      cupos.real('pollen', { saldo });
+    })().then(() => { delete avisosCupo.pollen; }, error => { avisosCupo.pollen = tr('No se ha podido preguntar el cupo a {nombre}: {motivo}', { nombre: 'Pollinations', motivo: error.message }); }));
+  }
+  if (!tareas.length) return false;
+  await Promise.all(tareas);
+  return true;
+}
+
 function fraseDelContador(utiles) {
   const resumen = cupos.resumen(utiles);
   return tr('Hoy llevas {usados} tokens. Potencia disponible: {p} %', { usados: corto(resumen.usados), p: resumen.porcentaje });
@@ -955,13 +1029,25 @@ function panelBloqueado(alAbrir) {
     } }, tr('He olvidado la contraseña')));
 }
 
-/** La sección de «Mis IAs» para poner o quitar la contraseña que cifra las claves. */
-function panelCandado(repintar) {
+/**
+ * Una fila plegable de «Mis IAs»: cerrada enseña solo su renglón de cabecera. `abiertos` recuerda
+ * cuáles están desplegadas para que sigan así cuando la ventana se vuelve a pintar.
+ */
+function plegable(id, abiertos, clase, cabecera, ...dentro) {
+  const fila = h('details', { clase: 'servicio ' + clase, open: abiertos.has(id), 'data-id': id },
+    h('summary', {}, cabecera),
+    h('div', { clase: 'dentro' }, dentro.flat(2)));
+  fila.addEventListener('toggle', () => { if (fila.open) abiertos.add(id); else abiertos.delete(id); });
+  return fila;
+}
+
+/** La fila de «Mis IAs» para poner o quitar la contraseña que cifra las claves. */
+function panelCandado(repintar, abiertos) {
   if (!globalThis.crypto?.subtle) return null;      // sin https el navegador no deja cifrar
   const titulo = h('h3', { texto: tr('Proteger las claves con una contraseña') });
   if (candado) {
-    return h('section', { clase: 'servicio candado' },
-      h('header', {}, icono('candado'), titulo, h('span', { clase: 'marca-estado bien', texto: tr('activada') })),
+    return plegable('candado', abiertos, 'candado',
+      [icono('candado'), titulo, h('span', { clase: 'marca-estado bien', texto: tr('activada') })],
       h('p', { texto: tr('Tus claves están cifradas con una contraseña. Se te pide cada vez que abres la aplicación.') }),
       h('div', { clase: 'fila-clave' },
         h('button', { type: 'button', clase: 'boton', alClick: async () => { await colaDeClaves; location.reload(); } }, tr('Bloquear ahora')),
@@ -995,8 +1081,8 @@ function panelCandado(repintar) {
       estadoPanel.textContent = tr('No se han podido cifrar las claves: {motivo}.', { motivo: error.message });
     }
   });
-  return h('section', { clase: 'servicio candado' },
-    h('header', {}, icono('candado'), titulo),
+  return plegable('candado', abiertos, 'candado',
+    [icono('candado'), titulo],
     h('p', { texto: tr('Las claves se guardarán cifradas y tendrás que escribir la contraseña cada vez que abras la aplicación. Si la olvidas no se puede recuperar: tendrás que pegar las claves otra vez.') }),
     h('div', { clase: 'fila-clave' }, una, otra, boton),
     estadoPanel);
@@ -1004,23 +1090,27 @@ function panelCandado(repintar) {
 
 function abrirIAs() {
   const cuerpo = $('c-ias');
+  const abiertos = new Set();
   const pintarTodo = () => {
     if (estado.cerrado) {
       cuerpo.replaceChildren(selectorDeIdioma(), panelBloqueado(pintarTodo));
       return;
     }
-    const contador = cupos.resumen(modelosUtiles().filter(m => !estado.apagados.includes(m.clave)));
-    const secciones = ORDEN.map(servicio => {
+    const encendidos = modelosUtiles().filter(m => !estado.apagados.includes(m.clave));
+    const contador = cupos.resumen(encendidos);
+
+    /** La fila de un servicio: cerrada dice quién es y cómo está; abierta deja poner la clave y elegir modelos. */
+    const filaDe = servicio => {
       const datos = SERVICIOS[servicio];
       const tieneClave = Boolean(estado.claves[servicio]);
       const modelos = (estado.catalogo?.modelos || []).filter(m => m.servicio === servicio);
       const aviso = estado.avisosCatalogo[servicio];
       const lista = datos.sinClave || tieneClave;
       const marca = h('span', {
-        clase: 'marca-estado' + (aviso ? ' mal' : lista && modelos.length ? ' bien' : ''),
-        texto: aviso ? aviso : lista ? (modelos.length ? plural('{n} modelo', '{n} modelos', modelos.length) : tr('comprobando…')) : tr('sin clave'),
+        clase: 'marca-estado' + (aviso ? ' mal' : lista && modelos.length ? ' bien' : lista ? '' : ' conectar'),
+        texto: aviso ? aviso : lista ? (modelos.length ? plural('{n} modelo', '{n} modelos', modelos.length) : tr('comprobando…')) : tr('Conectar'),
       });
-      const seccion = h('section', { clase: 'servicio' + (datos.dePago ? ' de-pago' : '') }, h('header', {}, chapa(servicio), h('h3', { texto: datos.nombre }), datos.dePago && h('span', { clase: 'rasgo', texto: tr('de pago') }), marca), h('p', { texto: tr(datos.requisito) }));
+      const dentro = [h('p', { texto: tr(datos.requisito) }), bloqueCupo(servicio)];
       if (!datos.sinClave) {
         const campo = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: tr('Pega aquí la clave'), 'aria-label': tr('Clave de {nombre}', { nombre: datos.nombre }), value: estado.claves[servicio] || '' });
         const guardarClave = async () => {
@@ -1040,7 +1130,7 @@ function abrirIAs() {
           pintarTodo();
         };
         campo.addEventListener('keydown', e => { if (e.key === 'Enter') guardarClave(); });
-        seccion.append(h('div', { clase: 'fila-clave' }, campo,
+        dentro.push(h('div', { clase: 'fila-clave' }, campo,
           h('button', { type: 'button', clase: 'boton principal', alClick: guardarClave }, tr('Guardar y probar')),
           tieneClave
             ? h('button', { type: 'button', clase: 'boton', alClick: () => {
@@ -1050,6 +1140,7 @@ function abrirIAs() {
               estado.catalogo = { hora: estado.catalogo?.hora || 0, modelos: (estado.catalogo?.modelos || []).filter(m => m.servicio !== servicio) };
               guardar('catalogo', estado.catalogo);
               delete estado.avisosCatalogo[servicio];
+              abiertos.delete(servicio);
               refrescarCuentas();
               pintarTodo();
             } }, tr('Quitar'))
@@ -1057,7 +1148,7 @@ function abrirIAs() {
           servicio === 'openrouter' && !tieneClave && !DEMO && h('button', { type: 'button', clase: 'boton', alClick: () => vincularOpenRouter().catch(error => { console.error(error); avisoGeneral(tr('No se ha podido vincular la cuenta: {motivo}.', { motivo: error.message })); }) }, tr('Vincular mi cuenta'))));
       }
       if (lista && modelos.length) {
-        seccion.append(h('ul', { clase: 'modelos' }, modelos.map(modelo => {
+        dentro.push(h('ul', { clase: 'modelos' }, modelos.map(modelo => {
           const casilla = h('input', { type: 'checkbox', checked: !estado.apagados.includes(modelo.clave) });
           casilla.addEventListener('change', () => {
             estado.apagados = casilla.checked ? estado.apagados.filter(c => c !== modelo.clave) : [...estado.apagados, modelo.clave];
@@ -1066,42 +1157,69 @@ function abrirIAs() {
           });
           const hoy = cupos.hoyDe(modelo.clave);
           const descanso = descansoDe(modelo);
+          const cuenta = contador.filas[modelo.clave];
           return h('li', { clase: 'modelo' },
             h('label', { title: tr('Desmárcala para no usarla') }, casilla, h('b', { texto: modelo.nombre }), potencia(modelo)),
             rasgos(modelo),
             hoy.peticiones > 0 && h('span', { clase: 'gasto', texto: tr('{n} hoy', { n: hoy.peticiones }) }),
-            contador.filas[modelo.clave] && !datos.dePago && h('span', { clase: 'gasto ancho', texto: tr('{usados} de {tope} tokens · peso ×{peso}', { usados: corto(contador.filas[modelo.clave].usados), tope: (contador.filas[modelo.clave].estimada ? '≈ ' : '') + corto(contador.filas[modelo.clave].capacidad), peso: contador.filas[modelo.clave].peso.toLocaleString(idioma()) }) }),
+            // El detalle del cupo solo cuando ya se ha gastado algo: con todo a cero no dice nada.
+            cuenta && cuenta.usados > 0 && !datos.dePago && h('span', { clase: 'gasto ancho', texto: tr('{usados} de {tope} tokens · peso ×{peso}', { usados: corto(cuenta.usados), tope: (cuenta.estimada ? '≈ ' : '') + corto(cuenta.capacidad), peso: cuenta.peso.toLocaleString(idioma()) }) }),
             descanso && h('span', { clase: 'descanso', texto: descanso }));
         })));
       }
-      return seccion;
-    });
+      return plegable(servicio, abiertos, (lista ? 'conectado' : 'suelto') + (datos.dePago ? ' de-pago' : ''),
+        [chapa(servicio), h('h3', { texto: datos.nombre }), datos.dePago && h('span', { clase: 'rasgo', texto: tr('de pago') }), marca],
+        dentro);
+    };
+
+    const conectadas = ORDEN.filter(s => SERVICIOS[s].sinClave || estado.claves[s]);
+    const porConectar = ORDEN.filter(s => !conectadas.includes(s) && !SERVICIOS[s].dePago);
+    const dePago = ORDEN.filter(s => !conectadas.includes(s) && SERVICIOS[s].dePago);
 
     const campoBusqueda = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: tr('Clave de Tavily (opcional)'), 'aria-label': tr('Clave de {nombre}', { nombre: 'Tavily' }), value: estado.claveTavily });
-    const busqueda = h('section', { clase: 'servicio' },
-      h('header', {}, h('h3', { texto: tr('Búsqueda en Internet') }), h('span', { clase: 'marca-estado bien', texto: estado.claveTavily ? tr('con Tavily') : tr('sin clave') })),
+    const busqueda = plegable('busqueda', abiertos, 'conectado',
+      [icono('globo'), h('h3', { texto: tr('Búsqueda en Internet') }), h('span', { clase: 'marca-estado bien', texto: estado.claveTavily ? tr('con Tavily') : tr('sin clave') })],
       h('p', { texto: tr('Funciona sin configurar nada (DuckDuckGo leído a través de Jina, y Wikipedia de reserva). Si quieres resultados más fiables, Tavily da mil búsquedas gratis al mes.') }),
       h('div', { clase: 'fila-clave' }, campoBusqueda,
         h('button', { type: 'button', clase: 'boton', alClick: () => { estado.claveTavily = campoBusqueda.value.trim(); guardarClaves(); pintarTodo(); } }, tr('Guardar')),
         h('a', { clase: 'boton', href: 'https://app.tavily.com', target: '_blank', rel: 'noopener noreferrer' }, tr('Conseguir clave ↗'))));
 
-    cuerpo.replaceChildren(
-      selectorDeIdioma(),
-      h('p', { texto: tr('Cuantas más IAs gratuitas conectes, mejor elige la aplicación y más cupo tienes al día. Cada clave se consigue en un par de minutos y no hace falta tarjeta.') }),
-      h('section', { clase: 'servicio panel-contador' },
-        h('strong', { texto: fraseDelContador(modelosUtiles().filter(m => !estado.apagados.includes(m.clave))) }),
-        h('p', { texto: tr('Los tokens de las IAs más potentes cuentan más. Los cupos marcados con ≈ son estimados: el servicio no los publica.') })),
-      ...secciones.slice(0, ORDEN.findIndex(s => SERVICIOS[s].dePago)), busqueda,
-      h('h3', { clase: 'titulo-seccion', texto: tr('Cuentas de pago') }),
+    const casillaPago = h('input', { type: 'checkbox', checked: estado.conPago });
+    casillaPago.addEventListener('change', () => { estado.conPago = casillaPago.checked; guardar('conPago', estado.conPago); });
+    const pago = plegable('pago', abiertos, 'grupo',
+      [icono('chip'), h('h3', { texto: tr('Cuentas de pago') }), h('span', { clase: 'marca-estado', texto: plural('{n} servicio', '{n} servicios', dePago.length) })],
       h('p', { texto: tr('Si ya pagas por alguna IA, pega aquí su clave de API. Cada consulta se cobra en tu cuenta de ese servicio. Las suscripciones de chat (ChatGPT Plus y parecidas) no dan clave de API.') }),
-      (() => {
-        const casilla = h('input', { type: 'checkbox', checked: estado.conPago });
-        casilla.addEventListener('change', () => { estado.conPago = casilla.checked; guardar('conPago', estado.conPago); });
-        return h('label', { clase: 'opcion-pago' }, casilla, tr('Usarlas también en modo automático'));
-      })(),
-      ...secciones.slice(ORDEN.findIndex(s => SERVICIOS[s].dePago)),
-      h('h3', { clase: 'titulo-seccion', texto: tr('Seguridad') }),
-      panelCandado(pintarTodo),
+      h('label', { clase: 'opcion-pago' }, casillaPago, tr('Usarlas también en modo automático')),
+      dePago.map(filaDe));
+
+    const datosTuyos = plegable('datos', abiertos, 'grupo',
+      [icono('ojo'), h('h3', { texto: tr('Dónde van tus datos') })],
+      h('ul', { clase: 'nota-privada' },
+        h('li', { texto: tr('Las claves, las conversaciones y los archivos se guardan solo en este navegador. No hay servidor propio ni cuentas.') }),
+        h('li', { texto: tr('Cada consulta, con lo que adjuntes, viaja directamente al servicio de la IA elegida (y a varias si hay contraste).') }),
+        h('li', { texto: tr('Si se busca en Internet, la frase de búsqueda pasa por Jina y DuckDuckGo (o Tavily). Las imágenes las dibuja Pollinations a partir de la descripción.') }),
+        h('li', { texto: tr('No pegues claves en un ordenador compartido: quien use este navegador podría usarlas.') }),
+        h('li', {}, h('a', { href: 'privacidad.html', target: '_blank', rel: 'noopener', texto: tr('Política de privacidad') }))));
+
+    cuerpo.replaceChildren(...[
+      selectorDeIdioma(),
+      h('div', { clase: 'panel-contador' },
+        h('strong', { texto: fraseDelContador(encendidos) }),
+        h('h3', { clase: 'cupo-titulo', texto: tr('Tu cupo gratis de hoy') }),
+        h('ul', { clase: 'cupo-lista' }, ORDEN.filter(s => !SERVICIOS[s].dePago && SERVICIOS[s].cupo && (SERVICIOS[s].sinClave || estado.claves[s])).map(s => {
+          const c = cupos.deServicio(s);
+          const real = c.real?.limite ? ' · ' + tr('quedan {quedan} de {limite}', { quedan: c.real.quedan, limite: c.real.limite })
+            : Number.isFinite(c.real?.saldo) ? ' · ' + tr('saldo {saldo} $', { saldo: c.real.saldo.toLocaleString(idioma(), { maximumFractionDigits: 2 }) }) : '';
+          return h('li', {}, chapa(s), h('b', { texto: SERVICIOS[s].nombre }), h('span', { texto: fraseGastoHoy(s) + real }), h('small', { texto: '↻ ' + fraseReinicio(s) }));
+        })),
+        h('small', { texto: tr('Los tokens de las IAs más potentes cuentan más. Los cupos marcados con ≈ son estimados: el servicio no los publica.') })),
+      h('h3', { clase: 'grupo-ias', texto: tr('Conectadas') }),
+      conectadas.map(filaDe),
+      porConectar.length > 0 && h('h3', { clase: 'grupo-ias', texto: tr('Añadir más IAs gratuitas') }),
+      porConectar.length > 0 && h('p', { texto: tr('Cuantas más IAs gratuitas conectes, mejor elige la aplicación y más cupo tienes al día. Cada clave se consigue en un par de minutos y no hace falta tarjeta.') }),
+      porConectar.map(filaDe),
+      h('h3', { clase: 'grupo-ias', texto: tr('Más opciones') }),
+      busqueda, pago, panelCandado(pintarTodo, abiertos), datosTuyos,
       h('div', { clase: 'pie-ventana' },
         h('button', { type: 'button', clase: 'boton', alClick: async e => {
           e.currentTarget.disabled = true;
@@ -1113,18 +1231,12 @@ function abrirIAs() {
           ajustes.borrarTodo();
           await Promise.allSettled([estanteria.vaciar(), conversaciones.vaciar()]);
           location.reload();
-        } }, icono('papelera'), tr('Borrar todos mis datos'))),
-      h('div', { clase: 'nota-privada' },
-        h('strong', { texto: tr('Dónde van tus datos') }),
-        h('ul', {},
-          h('li', { texto: tr('Las claves, las conversaciones y los archivos se guardan solo en este navegador. No hay servidor propio ni cuentas.') }),
-          h('li', { texto: tr('Cada consulta, con lo que adjuntes, viaja directamente al servicio de la IA elegida (y a varias si hay contraste).') }),
-          h('li', { texto: tr('Si se busca en Internet, la frase de búsqueda pasa por Jina y DuckDuckGo (o Tavily). Las imágenes las dibuja Pollinations a partir de la descripción.') }),
-          h('li', { texto: tr('No pegues claves en un ordenador compartido: quien use este navegador podría usarlas.') }),
-          h('li', {}, h('a', { href: 'privacidad.html', target: '_blank', rel: 'noopener', texto: tr('Política de privacidad') })))));
+        } }, icono('papelera'), tr('Borrar todos mis datos')))].flat().filter(Boolean));
   };
   pintarTodo();
   abrir('d-ias');
+  // El cupo real de los servicios que lo dicen llega después: se vuelve a pintar si el panel sigue abierto.
+  consultarCupos().then(cambio => { if (cambio && $('d-ias').open && !estado.cerrado) pintarTodo(); });
 }
 
 function pintarElegidas() {
