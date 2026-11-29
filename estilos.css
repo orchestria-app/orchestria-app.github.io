@@ -453,3 +453,9 @@ body.documento h1 { font-size: 1.6rem; line-height: 1.25; }
 @media (max-width: 640px) { .haz .rayo { width: 14px; } }
 
 #texto::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 640px) {
+  .tarjeta > header { flex-wrap: wrap; row-gap: 2px; }
+  .tarjeta > header b { flex: 1 1 auto; min-width: 9ch; }
+  .tarjeta > header small { order: 5; flex-basis: 100%; padding-left: 34px; margin-top: -4px; }
+}
