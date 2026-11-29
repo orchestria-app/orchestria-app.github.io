@@ -7,6 +7,8 @@
 import { porTraducir } from './idioma.js';
 
 export const APP = 'OrchestrIA';
+// A dónde llegan los avisos de contenido inadecuado (el mismo correo de la política de privacidad).
+export const CONTACTO = 'jarvis.cordoba.ia@gmail.com';
 
 export const SERVICIOS = {
   pollinations: {

@@ -1,6 +1,7 @@
 // La pantalla: une el motor (director, catálogo, cupos) con lo que la persona ve y toca.
 
-import { APP, SERVICIOS, ORDEN, utilizable } from './servicios.js';
+import { APP, CONTACTO, SERVICIOS, ORDEN, utilizable } from './servicios.js';
+import { esSobre, crearLlave, cerrar as cerrarSobre, abrir as abrirSobre, MINIMO } from './candado.js';
 import { descubrir, CADUCA } from './catalogo.js';
 import { crearCupos } from './cupos.js';
 import { atender, SinIA, Parada } from './director.js';
@@ -109,9 +110,15 @@ function selectorDeIdioma() {
 
 const guardar = (nombre, valor) => { if (!DEMO) ajustes.guardar(nombre, valor); };
 
+// Si la persona puso contraseña, las claves están en un sobre cifrado («cofre») y no se pueden
+// leer hasta que la escriba. La llave vive solo en memoria mientras la página está abierta.
+const CERRADO = !DEMO && esSobre(ajustes.leer('cofre', null));
+let candado = null;
+
 const estado = {
-  claves: ajustes.leer('claves', {}),
-  claveTavily: ajustes.leer('tavily', ''),
+  cerrado: CERRADO,
+  claves: CERRADO ? {} : ajustes.leer('claves', {}),
+  claveTavily: CERRADO ? '' : ajustes.leer('tavily', ''),
   catalogo: ajustes.leer('catalogo', null),
   avisosCatalogo: {},
   votos: ajustes.leer('votos', {}),
@@ -127,6 +134,29 @@ const estado = {
   corte: null,
   red: (...argumentos) => fetch(...argumentos),
 };
+
+async function escribirCofre() {
+  const sobre = await cerrarSobre({ claves: estado.claves, tavily: estado.claveTavily }, candado);
+  if (!DEMO) ajustes.guardar('cofre', sobre);
+}
+
+let colaDeClaves = Promise.resolve();
+/** Guarda las claves: cifradas si hay contraseña, tal cual si no. Con las claves bloqueadas no hace nada. */
+function guardarClaves() {
+  if (estado.cerrado) return colaDeClaves;
+  if (!candado) { guardar('claves', estado.claves); guardar('tavily', estado.claveTavily); return colaDeClaves; }
+  colaDeClaves = colaDeClaves.then(escribirCofre).catch(error => {
+    console.error('No se han podido cifrar las claves', error.name);
+    avisoGeneral(tr('No se han podido cifrar las claves: {motivo}.', { motivo: error.message }), 10000);
+  });
+  return colaDeClaves;
+}
+
+/** De lo que sale del cofre solo se aceptan claves de servicios conocidos. */
+function clavesLimpias(dato) {
+  return Object.fromEntries(Object.entries(dato && typeof dato === 'object' ? dato : {})
+    .filter(([servicio, clave]) => Object.hasOwn(SERVICIOS, servicio) && typeof clave === 'string' && clave));
+}
 
 const cuposLeidos = ajustes.leer('cupos', {});
 const estadoCupos = cuposLeidos && typeof cuposLeidos === 'object' && !Array.isArray(cuposLeidos) ? cuposLeidos : {};
@@ -194,6 +224,7 @@ async function terminarVinculo() {
   const verificador = pendiente && typeof pendiente.verificador === 'string' && Date.now() - pendiente.hora < 600000 ? pendiente.verificador : '';
   const fallo = motivo => { avisoGeneral(tr('No se ha podido vincular la cuenta: {motivo}.', { motivo }), 10000); return false; };
   if (!verificador) return fallo(tr('el enlace de vuelta se ha abierto en otro navegador'));
+  if (estado.cerrado) return fallo(tr('tus claves están bloqueadas'));
   if (estado.claves.openrouter) return fallo(tr('ya tienes una clave de OpenRouter guardada'));
   if (!confirm(tr('¿Acabas de pulsar «Vincular mi cuenta» de OpenRouter? Acepta solo si has sido tú.'))) return false;
   try {
@@ -205,7 +236,7 @@ async function terminarVinculo() {
     const clave = respuesta.ok ? (await respuesta.json()).key : '';
     if (typeof clave !== 'string' || !clave) return fallo(`error ${respuesta.status}`);
     estado.claves = { ...estado.claves, openrouter: clave };
-    guardar('claves', estado.claves);
+    guardarClaves();
     cupos.perdonar('openrouter');
     avisoGeneral(tr('Cuenta de OpenRouter vinculada.'), 6000);
     return true;
@@ -574,6 +605,16 @@ function votar(turno, respuesta, valor, botones) {
   guardarConversacion();
 }
 
+/**
+ * Avisar de un contenido ofensivo o inadecuado: no hay servidor, así que se abre el correo de la
+ * persona con el aviso ya escrito para quien hace la aplicación. Nada se envía si ella no lo envía.
+ */
+function avisarDe(quien, contenido) {
+  if (!confirm(tr('¿Avisar de que este contenido es ofensivo, peligroso o inadecuado? Se abrirá tu correo con un mensaje ya escrito para quien hace {app}. Puedes revisarlo antes de enviarlo.', { app: APP }))) return;
+  const cuerpo = [tr('Qué está mal (escríbelo aquí):'), '', '', '----', `IA: ${quien}`, new Date().toISOString(), '', tr('Contenido del que se avisa:'), String(contenido).slice(0, 1200)].join('\n');
+  location.href = `mailto:${CONTACTO}?subject=${encodeURIComponent(APP + ': ' + tr('aviso de contenido inadecuado'))}&body=${encodeURIComponent(cuerpo)}`;
+}
+
 function tarjetaRespuesta(turno, respuesta, esVeredicto = false) {
   const cuerpo = h('div', { clase: 'texto' });
   pintar(cuerpo, respuesta.texto, barraDeCodigo);
@@ -595,7 +636,8 @@ function tarjetaRespuesta(turno, respuesta, esVeredicto = false) {
         altavoz,
         accion('copiar', tr('Copiar la respuesta'), () => copiar(respuesta.texto)),
         accion('cadena', tr('Usar esta respuesta en la siguiente consulta'), () => adjuntarTexto(tr('respuesta de {nombre}.md', { nombre: respuesta.nombre }), respuesta.texto)),
-        botones.bien, botones.mal)),
+        botones.bien, botones.mal,
+        accion('bandera', tr('Avisar de contenido inadecuado'), () => avisarDe(`${respuesta.nombre} (${SERVICIOS[respuesta.servicio]?.nombre || respuesta.servicio})`, respuesta.texto)))),
     respuesta.titulo && h('p', { clase: 'encargo', texto: respuesta.titulo }),
     cuerpo);
 }
@@ -623,7 +665,8 @@ function pintarTurno(turno) {
       h('figcaption', { texto: tr('Descripción enviada al generador: {descripcion}', { descripcion: turno.imagen.descripcion }) }),
       h('div', { clase: 'botonera' },
         h('button', { type: 'button', clase: 'boton fino', alClick: () => usarEnConsulta(turno.imagen.id) }, icono('cadena'), tr('Usar en la siguiente consulta')),
-        h('button', { type: 'button', clase: 'boton fino', alClick: () => descargar(turno.imagen.id) }, icono('descargar'), tr('Descargar')))));
+        h('button', { type: 'button', clase: 'boton fino', alClick: () => descargar(turno.imagen.id) }, icono('descargar'), tr('Descargar')),
+        h('button', { type: 'button', clase: 'boton fino', alClick: () => avisarDe(turno.imagen.modelo || 'Pollinations', tr('Descripción enviada al generador: {descripcion}', { descripcion: turno.imagen.descripcion })) }, icono('bandera'), tr('Avisar')))));
   }
   if (turno.veredicto) piezas.push(tarjetaRespuesta(turno, turno.veredicto, true));
   if (turno.respuestas?.length) {
@@ -710,7 +753,7 @@ async function guardarProducidos(resultado, turno) {
     const tipoHecho = resultado.imagen.blob.type || '';
     const nombre = resultado.imagen.video ? `video-${marca}.mp4` : `imagen-${marca}.${tipoHecho.includes('png') ? 'png' : tipoHecho.includes('webp') ? 'webp' : 'jpg'}`;
     const { meta, guardado } = await alEstante(nombre, resultado.imagen.blob, resultado.imagen.descripcion, 'imagen');
-    turno.imagen = { id: meta.id, nombre: meta.nombre, descripcion: resultado.imagen.descripcion, video: Boolean(resultado.imagen.video) };
+    turno.imagen = { id: meta.id, nombre: meta.nombre, descripcion: resultado.imagen.descripcion, video: Boolean(resultado.imagen.video), modelo: resultado.imagen.modelo || '' };
     sinGuardar ||= !guardado;
   }
   if (sinGuardar) turno.avisos.push(tr('El navegador no deja almacenar archivos: lo generado solo estará disponible hasta que cierres la página. Descárgalo si lo quieres conservar.'));
@@ -861,9 +904,98 @@ function descansoDe(modelo) {
     : tr('Descansa ({motivo}): vuelve a las {hora}', { motivo, hora: hora(vuelve) });
 }
 
+/** Lo que se ve en «Mis IAs» mientras las claves siguen cifradas: pedir la contraseña. */
+function panelBloqueado(alAbrir) {
+  const campo = h('input', { type: 'password', autocomplete: 'current-password', placeholder: tr('Contraseña'), 'aria-label': tr('Contraseña') });
+  const estadoPanel = h('p', { clase: 'estado-candado', role: 'status' });
+  const boton = h('button', { type: 'button', clase: 'boton principal' }, tr('Desbloquear'));
+  const probar = async () => {
+    if (!campo.value) { campo.focus(); return; }
+    boton.disabled = true;
+    estadoPanel.textContent = tr('comprobando…');
+    try {
+      const abierto = await abrirSobre(ajustes.leer('cofre', null), campo.value);
+      candado = abierto.candado;
+      estado.claves = clavesLimpias(abierto.datos?.claves);
+      estado.claveTavily = typeof abierto.datos?.tavily === 'string' ? abierto.datos.tavily : '';
+      estado.cerrado = false;
+      alAbrir();
+      cargarCatalogo(true).then(alAbrir).catch(error => console.error(error));
+    } catch {
+      boton.disabled = false;
+      estadoPanel.textContent = tr('Esa no es la contraseña.');
+      campo.select();
+    }
+  };
+  boton.addEventListener('click', probar);
+  campo.addEventListener('keydown', e => { if (e.key === 'Enter') probar(); });
+  return h('section', { clase: 'servicio candado' },
+    h('header', {}, icono('candado'), h('h3', { texto: tr('Tus claves están bloqueadas') })),
+    h('p', { texto: tr('Escribe tu contraseña para usar tus claves. Mientras tanto, la aplicación funciona solo con las IAs que no piden clave.') }),
+    h('div', { clase: 'fila-clave' }, campo, boton),
+    estadoPanel,
+    h('button', { type: 'button', clase: 'enlace', alClick: () => {
+      if (!confirm(tr('¿Borrar las claves cifradas? No se pueden recuperar sin la contraseña: tendrás que pegarlas otra vez.'))) return;
+      ajustes.guardar('cofre', null);
+      estado.cerrado = false;
+      alAbrir();
+    } }, tr('He olvidado la contraseña')));
+}
+
+/** La sección de «Mis IAs» para poner o quitar la contraseña que cifra las claves. */
+function panelCandado(repintar) {
+  if (!globalThis.crypto?.subtle) return null;      // sin https el navegador no deja cifrar
+  const titulo = h('h3', { texto: tr('Proteger las claves con una contraseña') });
+  if (candado) {
+    return h('section', { clase: 'servicio candado' },
+      h('header', {}, icono('candado'), titulo, h('span', { clase: 'marca-estado bien', texto: tr('activada') })),
+      h('p', { texto: tr('Tus claves están cifradas con una contraseña. Se te pide cada vez que abres la aplicación.') }),
+      h('div', { clase: 'fila-clave' },
+        h('button', { type: 'button', clase: 'boton', alClick: async () => { await colaDeClaves; location.reload(); } }, tr('Bloquear ahora')),
+        h('button', { type: 'button', clase: 'boton', alClick: async () => {
+          if (!confirm(tr('¿Quitar la contraseña? Las claves volverán a guardarse sin cifrar en este navegador.'))) return;
+          await colaDeClaves;
+          candado = null;
+          guardarClaves();
+          if (!DEMO) ajustes.guardar('cofre', null);
+          repintar();
+        } }, tr('Quitar la contraseña'))));
+  }
+  const una = h('input', { type: 'password', autocomplete: 'new-password', placeholder: tr('Contraseña (mínimo {n} letras)', { n: MINIMO }), 'aria-label': tr('Contraseña (mínimo {n} letras)', { n: MINIMO }) });
+  const otra = h('input', { type: 'password', autocomplete: 'new-password', placeholder: tr('Repite la contraseña'), 'aria-label': tr('Repite la contraseña') });
+  const estadoPanel = h('p', { clase: 'estado-candado', role: 'status' });
+  const boton = h('button', { type: 'button', clase: 'boton' }, tr('Poner contraseña'));
+  boton.addEventListener('click', async () => {
+    if (una.value.length < MINIMO) { estadoPanel.textContent = tr('La contraseña tiene que tener al menos {n} letras.', { n: MINIMO }); una.focus(); return; }
+    if (una.value !== otra.value) { estadoPanel.textContent = tr('Las dos contraseñas no coinciden.'); otra.focus(); return; }
+    boton.disabled = true;
+    estadoPanel.textContent = tr('comprobando…');
+    try {
+      candado = await crearLlave(una.value);
+      await escribirCofre();
+      // Solo cuando el sobre cifrado ya está guardado se quitan las claves sin cifrar.
+      if (!DEMO) { ajustes.guardar('claves', {}); ajustes.guardar('tavily', ''); }
+      repintar();
+    } catch (error) {
+      candado = null;
+      boton.disabled = false;
+      estadoPanel.textContent = tr('No se han podido cifrar las claves: {motivo}.', { motivo: error.message });
+    }
+  });
+  return h('section', { clase: 'servicio candado' },
+    h('header', {}, icono('candado'), titulo),
+    h('p', { texto: tr('Las claves se guardarán cifradas y tendrás que escribir la contraseña cada vez que abras la aplicación. Si la olvidas no se puede recuperar: tendrás que pegar las claves otra vez.') }),
+    h('div', { clase: 'fila-clave' }, una, otra, boton),
+    estadoPanel);
+}
+
 function abrirIAs() {
   const cuerpo = $('c-ias');
   const pintarTodo = () => {
+    if (estado.cerrado) {
+      cuerpo.replaceChildren(selectorDeIdioma(), panelBloqueado(pintarTodo));
+      return;
+    }
     const contador = cupos.resumen(modelosUtiles().filter(m => !estado.apagados.includes(m.clave)));
     const secciones = ORDEN.map(servicio => {
       const datos = SERVICIOS[servicio];
@@ -891,7 +1023,7 @@ function abrirIAs() {
             const { [servicio]: _mala, ...resto } = estado.claves;
             estado.claves = resto;
           }
-          guardar('claves', estado.claves);
+          guardarClaves();
           pintarTodo();
         };
         campo.addEventListener('keydown', e => { if (e.key === 'Enter') guardarClave(); });
@@ -901,7 +1033,7 @@ function abrirIAs() {
             ? h('button', { type: 'button', clase: 'boton', alClick: () => {
               const { [servicio]: _quitada, ...resto } = estado.claves;
               estado.claves = resto;
-              guardar('claves', estado.claves);
+              guardarClaves();
               estado.catalogo = { hora: estado.catalogo?.hora || 0, modelos: (estado.catalogo?.modelos || []).filter(m => m.servicio !== servicio) };
               guardar('catalogo', estado.catalogo);
               delete estado.avisosCatalogo[servicio];
@@ -937,7 +1069,7 @@ function abrirIAs() {
       h('header', {}, h('h3', { texto: tr('Búsqueda en Internet') }), h('span', { clase: 'marca-estado bien', texto: estado.claveTavily ? tr('con Tavily') : tr('sin clave') })),
       h('p', { texto: tr('Funciona sin configurar nada (DuckDuckGo leído a través de Jina, y Wikipedia de reserva). Si quieres resultados más fiables, Tavily da mil búsquedas gratis al mes.') }),
       h('div', { clase: 'fila-clave' }, campoBusqueda,
-        h('button', { type: 'button', clase: 'boton', alClick: () => { estado.claveTavily = campoBusqueda.value.trim(); guardar('tavily', estado.claveTavily); pintarTodo(); } }, tr('Guardar')),
+        h('button', { type: 'button', clase: 'boton', alClick: () => { estado.claveTavily = campoBusqueda.value.trim(); guardarClaves(); pintarTodo(); } }, tr('Guardar')),
         h('a', { clase: 'boton', href: 'https://app.tavily.com', target: '_blank', rel: 'noopener noreferrer' }, tr('Conseguir clave ↗'))));
 
     cuerpo.replaceChildren(
@@ -955,6 +1087,8 @@ function abrirIAs() {
         return h('label', { clase: 'opcion-pago' }, casilla, tr('Usarlas también en modo automático'));
       })(),
       ...secciones.slice(ORDEN.findIndex(s => SERVICIOS[s].dePago)),
+      h('h3', { clase: 'titulo-seccion', texto: tr('Seguridad') }),
+      panelCandado(pintarTodo),
       h('div', { clase: 'pie-ventana' },
         h('button', { type: 'button', clase: 'boton', alClick: async e => {
           e.currentTarget.disabled = true;
@@ -973,7 +1107,8 @@ function abrirIAs() {
           h('li', { texto: tr('Las claves, las conversaciones y los archivos se guardan solo en este navegador. No hay servidor propio ni cuentas.') }),
           h('li', { texto: tr('Cada consulta, con lo que adjuntes, viaja directamente al servicio de la IA elegida (y a varias si hay contraste).') }),
           h('li', { texto: tr('Si se busca en Internet, la frase de búsqueda pasa por Jina y DuckDuckGo (o Tavily). Las imágenes las dibuja Pollinations a partir de la descripción.') }),
-          h('li', { texto: tr('No pegues claves en un ordenador compartido: quien use este navegador podría usarlas.') }))));
+          h('li', { texto: tr('No pegues claves en un ordenador compartido: quien use este navegador podría usarlas.') }),
+          h('li', {}, h('a', { href: 'privacidad.html', target: '_blank', rel: 'noopener', texto: tr('Política de privacidad') })))));
   };
   pintarTodo();
   abrir('d-ias');
@@ -1068,6 +1203,7 @@ function importarClaves() {
   const hallado = /[#&]claves=([A-Za-z0-9_-]+)/.exec(location.hash);
   if (!hallado) return false;
   history.replaceState(null, '', location.pathname);
+  if (estado.cerrado) { avisoGeneral(tr('Desbloquea primero tus claves en «Mis IAs».'), 9000); return false; }
   let datos;
   try {
     datos = JSON.parse(atob(hallado[1].replace(/-/g, '+').replace(/_/g, '/')));
@@ -1082,7 +1218,7 @@ function importarClaves() {
   const nombres = validas.map(([servicio]) => SERVICIOS[servicio].nombre).join(', ');
   if (!confirm(tr('Este enlace trae claves para: {servicios}. ¿Guardarlas en este aparato? Acepta solo si el enlace lo has creado tú: si lo creó otra persona, tus consultas irían a sus cuentas y podría verlas.', { servicios: nombres }))) return false;
   estado.claves = { ...estado.claves, ...Object.fromEntries(validas) };
-  guardar('claves', estado.claves);
+  guardarClaves();
   for (const [servicio] of validas) cupos.perdonar(servicio);
   avisoGeneral(tr('Claves guardadas: {servicios}.', { servicios: nombres }), 6000);
   return true;
@@ -1209,6 +1345,7 @@ async function arrancar() {
   pintarAdjuntos();
   refrescarEstanteria();
   if (!DEMO) {
+    if (estado.cerrado) abrirIAs();      // lo primero, pedir la contraseña de las claves
     const hayClavesNuevas = (await terminarVinculo()) || importarClaves();
     try {
       await cargarCatalogo(hayClavesNuevas);
