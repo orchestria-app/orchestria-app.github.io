@@ -430,3 +430,24 @@ body.soltar .redactor { outline: 2px dashed var(--cian); outline-offset: -6px; }
 body.documento { display: block; height: auto; }
 body.documento main { max-width: 760px; margin: 0 auto; padding: 24px 18px 60px; }
 body.documento h1 { font-size: 1.6rem; line-height: 1.25; }
+
+/* Móviles: el nombre de la aplicación y el de cada IA se leen enteros. */
+@media (max-width: 640px) {
+  .haz { display: grid; grid-template-columns: auto auto minmax(0, 1fr); column-gap: 8px; row-gap: 0; align-items: center; min-height: 40px; }
+  .haz .rayo, .haz .chapa { grid-row: span 2; }
+  .haz .quien, .haz .estado { grid-column: 3; }
+  .haz .estado { max-width: none; text-align: left; font-size: 0.7rem; line-height: 1.25; }
+  .nucleo.quieto .haz { min-height: 36px; }
+}
+@media (max-width: 430px) {
+  .cabecera { gap: 8px; }
+  .marca { gap: 8px; }
+  .marca img { width: 28px; height: 28px; }
+  .marca strong { font-size: 1.02rem; }
+  .botonera { gap: 4px; }
+  .botonera .boton { padding: 8px; min-height: 38px; }
+  .botonera .cuenta { display: none; }
+  .reactor { width: 60px; height: 60px; }
+}
+
+@media (max-width: 640px) { .haz .rayo { width: 14px; } }
