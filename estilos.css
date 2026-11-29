@@ -550,3 +550,8 @@ body.documento h1 { font-size: 1.6rem; line-height: 1.25; }
   .electron[data-papel="juez"] { width: 46px; height: 46px; }
   .nucleo .atomo .reactor { width: 70px; height: 70px; }
 }
+
+.nucleo .atomo { height: 250px; }
+.nucleo.adorno .atomo { height: 240px; }
+@media (max-width: 640px) { .nucleo .atomo { height: 214px; } .nucleo.adorno .atomo { height: 220px; } }
+.nucleo.quieto .atomo { height: 0; }

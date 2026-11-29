@@ -31,7 +31,7 @@ const A_COLOR = new Set(['cerebras', 'cohere', 'deepseek', 'gemini', 'gemma', 'm
 const DE_TRAZO = { internet: 'globo', imagen: 'foto' };
 
 // Las tres órbitas: inclinación en grados.
-const ORBITAS = [-28, 28, 90];
+const ORBITAS = [-35, 35, 90];
 const RITMO = { llamando: 2.4, escribiendo: 1.1, hecho: 0.32, fallo: 0.05 };
 
 function h(etiqueta, clase, texto) {
@@ -146,12 +146,18 @@ export function crearNucleo(guardado = null, motivo = '', opciones = {}) {
     if (!ancho || !alto) return;
     const cx = ancho / 2;
     const cy = alto / 2;
-    const a = Math.min(cx - 36, alto * 0.86);
-    const b = Math.min(a * 0.4, cy - 24);
+    // Cada órbita se hace tan grande como quepa, inclinada, sin que sus electrones se salgan de la escena.
+    const radios = ORBITAS.map(grados => {
+      const g = grados * Math.PI / 180;
+      const alto1 = Math.sqrt(Math.sin(g) ** 2 + 0.16 * Math.cos(g) ** 2);
+      const ancho1 = Math.sqrt(Math.cos(g) ** 2 + 0.16 * Math.sin(g) ** 2);
+      const a = Math.max(30, Math.min((cy - 26) / alto1, (cx - 30) / ancho1));
+      return [a, a * 0.4];
+    });
     dibujo.setAttribute('viewBox', `0 0 ${ancho} ${alto}`);
     elipses.forEach((elipse, i) => {
       elipse.setAttribute('cx', cx); elipse.setAttribute('cy', cy);
-      elipse.setAttribute('rx', a); elipse.setAttribute('ry', b);
+      elipse.setAttribute('rx', radios[i][0]); elipse.setAttribute('ry', radios[i][1]);
       elipse.setAttribute('transform', `rotate(${ORBITAS[i]} ${cx} ${cy})`);
     });
     for (const registro of nodos.values()) {
@@ -161,6 +167,7 @@ export function crearNucleo(guardado = null, motivo = '', opciones = {}) {
       const meta = estado === 'fallo' ? 1.22 : 1;
       registro.radio += (meta - registro.radio) * Math.min(1, dt * 2.5);
       const giro = ORBITAS[registro.orbita] * Math.PI / 180;
+      const [a, b] = radios[registro.orbita];
       const ex = a * registro.radio * Math.cos(registro.fase);
       const ey = b * registro.radio * Math.sin(registro.fase);
       const x = cx + ex * Math.cos(giro) - ey * Math.sin(giro);
