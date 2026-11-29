@@ -93,6 +93,9 @@ function datosDeNodo(modelo) {
  * Devuelve { analisis, plan, respuestas, veredicto, fuentes, imagen, avisos }.
  * Lanza SinIA si no hay ninguna IA que pueda atenderla y Parada si la persona la detuvo.
  */
+// Una orden que nombra una imagen nueva («dibújame un…», «genera una imagen de…») no es un retoque de la anterior.
+const R_PIDE_NUEVA = /\b(dib[uú]ja|p[ií]nta|genera|crea|haz|draw|generate|create|dessine|zeichne|desenhe)\w*\s+(me\s+)?(una?|el|la|an?|une?|ein\w*|uma?)\s/i;
+
 export async function atender(peticion, mundo, alAvisar = () => {}) {
   const { modelos, claves = {}, cupos, red = fetch, senal = null } = mundo;
   // Un fallo al pintar no debe confundirse con un fallo de la IA ni dejar la consulta colgada.
@@ -116,7 +119,10 @@ export async function atender(peticion, mundo, alAvisar = () => {}) {
     if (pintadoRoto) resultado.avisos.push(tr('Ha habido un fallo al enseñar el progreso en pantalla; la respuesta sí ha llegado.'));
     return resultado;
   };
-  const analisis = clasificar(peticion.texto, peticion.adjuntos);
+  // Si lo último que se hizo fue una imagen, un retoque sin adjunto («más oscuro») se refiere a ella.
+  const ultima = peticion.historial?.at(-1);
+  const anterior = ultima?.papel === 'ia' ? /^\[Generé una imagen con esta descripción: ([\s\S]+)\]$/.exec(ultima.texto)?.[1] || '' : '';
+  const analisis = clasificar(peticion.texto, peticion.adjuntos, Boolean(anterior));
   if (peticion.ajustes?.internet === 'si' && analisis.tipo !== 'imagen') analisis.red = true;
   if (peticion.ajustes?.internet === 'no') analisis.red = false;
   if (analisis.red) analisis.tokens += 3500;      // sitio para lo que se traiga de la red
@@ -241,12 +247,16 @@ export async function atender(peticion, mundo, alAvisar = () => {}) {
         ? 'Mira la imagen adjunta y aplica el cambio que pide la persona. Escribe la descripción completa de la imagen resultante para un generador de imágenes: en inglés, hasta 90 palabras, conservando lo que hay en la original (sujeto, fondo, estilo, luz) y añadiendo el cambio. Escribe solo la descripción, sin comillas ni explicaciones.'
         : referencias.length
           ? 'Convierte lo que pide la persona en una instrucción de edición de imagen: en inglés, breve y concreta (qué añadir, quitar o cambiar), y que diga que el resto de la imagen se conserva igual. Escribe solo la instrucción, sin comillas ni explicaciones.'
+          : anterior && !esVideo && !R_PIDE_NUEVA.test(peticion.texto)
+            ? 'La persona pide un cambio sobre una imagen que ya se generó con la descripción anterior. Reescribe esa descripción aplicando el cambio y conservando lo demás: en inglés, una sola frase rica en detalle visual, de 70 palabras como mucho. Escribe solo la descripción, sin comillas ni explicaciones.'
           : esVideo
             ? 'Convierte lo que pide la persona en la descripción para un generador de vídeo: en inglés, una o dos frases con el sujeto, la acción, el movimiento de cámara y el estilo, 60 palabras como mucho. Escribe solo la descripción, sin comillas ni explicaciones.'
             : 'Convierte lo que pide la persona en la descripción para un generador de imágenes: en inglés, una sola frase rica en detalle visual (sujeto, estilo, luz, encuadre), de 60 palabras como mucho. Escribe solo la descripción, sin comillas ni explicaciones.';
       const contenido = recrear
         ? [{ type: 'text', text: peticion.texto.slice(0, 1500) }, ...referencias.slice(0, 1).map(url => ({ type: 'image_url', image_url: { url } }))]
-        : peticion.texto.slice(0, 1500);
+        : anterior && !referencias.length && !esVideo && !R_PIDE_NUEVA.test(peticion.texto)
+          ? `Descripción anterior: ${anterior.slice(0, 900)}\n\nCambio pedido: ${peticion.texto.slice(0, 1000)}`
+          : peticion.texto.slice(0, 1500);
       const redactada = await conRelevo(rapidas[0], 'redactor', () => [
         { role: 'system', content: instruccion },
         { role: 'user', content: contenido },

@@ -91,13 +91,18 @@ const R = {
 
 // Órdenes de retocar una imagen que se adjunta (en los cinco idiomas, sin tildes).
 const EDITA = /\b(dibuja(le|me)?|pinta(le)?|anade(le)?|agrega(le)?|pon(le|me)?|quita(le)?|borra(le)?|edita(la)?|retoca(la)?|recrea(la)?|convierte(la)?|transforma(la)?|cambia(le)?|add|draw|remove|erase|edit|retouch|replace|ajoute|dessine|enleve|retouche|remplace|zeichne|entferne|ersetze|bearbeite|desenhe|adicione|remova|retoque|troque)\b/;
+// Retoques dichos como deseo, sin verbo de orden: «que se noten más los trazos», «más oscuro», «ahora de noche».
+const DESEO = /^(que |ahora |y ahora |pero |mejor |otra vez|otra |hazl[oa] |con |sin |en estilo |make it |now |with |without |maintenant |avec |sans |jetzt |mit |ohne |agora |com |sem )|\b(mas|menos|more|less|plus|moins|mehr|weniger|mais) [a-z]+/;
+// Peticiones de mirar o explicar una imagen: esas no son retoques aunque lleven «más» o «con».
+const MIRA = /\b(dime|di|describe\w*|descripcion|explica\w*|que es|que ves|que hay|que pone|que dice|lee|leeme|transcribe|traduce|resume|extrae|analiza|cuenta|cuant[oa]s?|identifica|reconoce|quien|donde|opina|tell|explain|what|who|where|how|read|translate|summar\w*|extract|analy\w*|count|identify|decris|explique|lis|traduis|beschreibe|erklare|lies|ubersetze|wer|was|wo|descreve|leia|traduz|quem|onde)\b/;
 const VIDEO = /\b((genera|crea|haz|hazme|generame|creame|quiero|necesito|make|create|generate|cree|creez|genere|erstelle|erzeuge|mach|crie|gere|faca)( me| mir)? (un |una |a |an |une? |ein(en)? |um )?(video|clip|animacion|animation|animacao))/;
 
 /**
  * Qué clase de consulta es. Devuelve:
  * { tipo, dificultad (1 a 3), ve, red, delicada, tokens }
+ * `trasImagen`: la respuesta anterior de la conversación fue una imagen generada.
  */
-export function clasificar(texto, adjuntos = []) {
+export function clasificar(texto, adjuntos = [], trasImagen = false) {
   const t = llano(texto);
   const conImagen = adjuntos.some(a => a.clase === 'imagen');
   const letrasAdjuntas = adjuntos.reduce((suma, a) => suma + (a.texto ? a.texto.length : 0), 0);
@@ -106,6 +111,8 @@ export function clasificar(texto, adjuntos = []) {
   else if (R.imagen.test(t) && !conImagen) tipo = 'imagen';
   // Con una imagen adjunta, una orden de dibujar o retocar es un encargo de imagen; una pregunta, no.
   else if (conImagen && EDITA.test(t) && !t.includes('?')) tipo = 'imagen';
+  // También un retoque dicho como deseo («que se noten más los trazos»), sobre la imagen adjunta o la recién generada.
+  else if ((conImagen || trasImagen) && !t.includes('?') && !MIRA.test(t) && (DESEO.test(t) || EDITA.test(t)) && !R.codigo.test(t)) tipo = 'imagen';
   else if (R.codigo.test(t)) tipo = 'codigo';
   else if (R.traducir.test(t)) tipo = 'traducir';
   else if (R.razonar.test(t)) tipo = 'razonar';
