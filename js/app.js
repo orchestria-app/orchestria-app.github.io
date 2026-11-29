@@ -232,6 +232,11 @@ function refrescarCuentas() {
   barra.classList.toggle('poca', resumen.porcentaje < 25);
   barra.setAttribute('aria-label', tr('Potencia disponible hoy: {p} %', { p: resumen.porcentaje }));
   barra.title = fraseDelContador(utiles);
+  if (estado.atomo?.elemento.isConnected) {
+    for (const servicio of new Set(utiles.map(m => m.servicio))) {
+      estado.atomo.nodo({ id: 'adorno:' + servicio, servicio, papel: 'respuesta', nombre: SERVICIOS[servicio].nombre, sigla: SERVICIOS[servicio].sigla, color: SERVICIOS[servicio].color, estado: 'hecho' });
+    }
+  }
   pintarElegidas();
 }
 
@@ -247,9 +252,9 @@ const IDEAS = [
 ];
 
 function pintarBienvenida() {
-  const nucleo = crearNucleo([], '');
-  const reactor = nucleo.elemento.querySelector('.reactor');
-  reactor.querySelector('.cuenta-atras')?.remove();
+  // El átomo de la bienvenida: giran los logotipos de los servicios que la persona tiene listos.
+  estado.atomo = crearNucleo(null, '', { adorno: true });
+  const reactor = estado.atomo.elemento;
   const ideas = h('div', { clase: 'ideas' }, IDEAS.map(([clase, frase]) =>
     h('button', { type: 'button', clase: 'idea', alClick: () => { $('texto').value = tr(frase); ajustarCaja(); $('texto').focus(); } },
       h('b', { texto: tr(clase) }), h('span', { texto: tr(frase) }))));

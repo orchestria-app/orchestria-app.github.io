@@ -489,3 +489,64 @@ body.documento h1 { font-size: 1.6rem; line-height: 1.25; }
   .tarjeta > header .acciones { order: 5; }
   .fila-clave .boton { flex: 1 1 auto; justify-content: center; }
 }
+
+/* ---------- El átomo: las IAs como electrones alrededor del núcleo ---------- */
+.nucleo { display: block; padding: 6px 12px 10px; }
+.nucleo .atomo { position: relative; height: 230px; overflow: hidden; transition: height 0.5s ease, opacity 0.4s ease; }
+.nucleo .orbitas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.orbita { fill: none; stroke: var(--cian); stroke-opacity: 0.3; stroke-width: 1.2; stroke-dasharray: 3 7; }
+.rayo-atomo { stroke: var(--color); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 6 8; opacity: 0; transition: opacity 0.3s; }
+.rayo-atomo[data-estado="escribiendo"] { opacity: 0.9; animation: chorro 0.4s linear infinite; filter: drop-shadow(0 0 4px var(--color)); }
+@keyframes chorro { to { stroke-dashoffset: 14; } }
+.nucleo .atomo .reactor { position: absolute; left: 50%; top: 50%; width: 86px; height: 86px; margin: 0; transform: translate(-50%, -50%); z-index: 2; display: grid; }
+.nucleo .atomo .cuenta-atras { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; }
+
+.electron {
+  position: absolute; left: 0; top: 0; width: 46px; height: 46px; display: grid; place-items: center;
+  border-radius: 50%; background: #f4fbff; border: 2px solid var(--color);
+  will-change: transform; transition: opacity 0.5s, filter 0.5s, box-shadow 0.3s, border-color 0.3s;
+}
+.electron .insignia { display: grid; place-items: center; }
+.electron .insignia img { display: block; width: 26px; height: 26px; }
+.electron .insignia b { font: 700 0.72rem var(--mono); color: #0b2136; }
+.electron .insignia .i { width: 24px; height: 24px; color: #0b2136; }
+.electron[data-estado="llamando"] { opacity: 0.62; }
+.electron[data-estado="escribiendo"] { box-shadow: 0 0 20px 4px var(--color); }
+.electron[data-estado="hecho"] { border-color: var(--verde); box-shadow: 0 0 12px var(--verde); }
+.electron[data-estado="fallo"] { opacity: 0.3; filter: grayscale(1); border-color: var(--rojo); border-style: dashed; }
+.electron[data-papel="juez"] { width: 54px; height: 54px; border-color: var(--ambar); border-width: 3px; }
+.electron[data-papel="juez"][data-estado="escribiendo"] { box-shadow: 0 0 22px 5px var(--ambar); }
+
+/* Debajo del átomo: un solo renglón mientras se consulta, y todas las fichas al terminar. */
+.nucleo .haces { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 30px; }
+.nucleo .haz {
+  display: none; grid-template-columns: none; align-items: center; gap: 7px; min-height: 0; max-width: 100%;
+  padding: 3px 11px 3px 4px; border: 1px solid var(--borde2); border-radius: 99px; background: rgba(0, 0, 0, 0.25); animation: none;
+}
+.nucleo .haz.ultimo, .nucleo.quieto .haz { display: inline-flex; }
+.nucleo .haz .insignia { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #f4fbff; }
+.nucleo .haz .insignia img { width: 15px; height: 15px; }
+.nucleo .haz .insignia b { font: 700 0.55rem var(--mono); color: #0b2136; text-decoration: none; }
+.nucleo .haz .insignia .i { width: 14px; height: 14px; color: #0b2136; }
+.nucleo .haz > b { display: block; font: 600 0.8rem var(--mono); max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nucleo .haz[data-estado="fallo"] > b { text-decoration: line-through; color: var(--tenue); }
+.nucleo .haz .estado { grid-column: auto; max-width: 26ch; text-align: left; font-size: 0.72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nucleo .motivo { margin-top: 8px; text-align: center; }
+.nucleo.quieto .atomo { height: 0; opacity: 0; }
+.nucleo.quieto { padding-top: 10px; }
+
+/* El átomo de adorno de la bienvenida. */
+.nucleo.adorno { margin: 0 auto 4px; padding: 0; max-width: 460px; background: none; border: 0; overflow: visible; }
+.nucleo.adorno::before { content: none; }
+.nucleo.adorno .atomo { height: 210px; }
+.nucleo.adorno .haces, .nucleo.adorno .motivo, .nucleo.adorno .cuenta-atras { display: none; }
+.nucleo.adorno .electron { border-color: var(--color); box-shadow: 0 0 10px color-mix(in srgb, var(--color) 60%, transparent); }
+
+@media (max-width: 640px) {
+  .nucleo .atomo { height: 184px; }
+  .nucleo.adorno .atomo { height: 180px; }
+  .electron { width: 40px; height: 40px; }
+  .electron .insignia img { width: 22px; height: 22px; }
+  .electron[data-papel="juez"] { width: 46px; height: 46px; }
+  .nucleo .atomo .reactor { width: 70px; height: 70px; }
+}

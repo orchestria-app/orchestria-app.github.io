@@ -1,0 +1,2 @@
+Los logotipos de esta carpeta vienen del paquete @lobehub/icons-static-svg (licencia MIT).
+Son marcas de sus dueños y se usan solo para señalar a qué servicio o modelo se consulta.
