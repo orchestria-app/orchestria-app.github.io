@@ -137,6 +137,52 @@ export function crearCupos(estado = {}, reloj = () => Date.now(), alCambiar = ()
       return partes.length ? Math.min(1, Math.max(...partes)) : 0;
     },
 
+    /**
+     * El contador de hoy. Los tokens de las IAs potentes pesan más: peso = (potencia / 5) al cuadrado.
+     * Donde el servicio no publica su cupo se usa uno nominal y se marca como estimado.
+     * Devuelve { usados, porcentaje, filas: { clave: { usados, capacidad, quedan, peso, estimada, descansa } } }.
+     */
+    resumen(modelos) {
+      const NOMINAL = 150000;
+      const POR_CONSULTA = 2500;
+      const dia = hoy(reloj());
+      const filas = {};
+      const contados = new Set();
+      let usados = 0;
+      let quedanPeso = 0;
+      let capacidadPeso = 0;
+      for (const m of modelos) {
+        const datos = SERVICIOS[m.servicio] || {};
+        const tope = datos.tope || {};
+        const f = ficha(m.clave);
+        const peso = Math.round((m.nota / 5) ** 2 * 10) / 10;
+        usados += f.tokens;
+        if (datos.dePago) { filas[m.clave] = { usados: f.tokens, capacidad: 0, quedan: 0, peso, estimada: false, descansa: false, dePago: true }; continue; }
+        let capacidad = tope.tokensDia || (tope.peticionesDia ? tope.peticionesDia * POR_CONSULTA : 0);
+        const estimada = !capacidad;
+        if (estimada) capacidad = NOMINAL;
+        let gastados = f.tokens;
+        const descansa = this.vuelve(m.clave) > 0;
+        if (tope.compartido) {
+          // El cupo es de todo el servicio: se cuenta una vez, con el peso de su mejor modelo (el primero).
+          gastados = Object.entries(estado.modelos).filter(([c, o]) => c.startsWith(m.servicio + ':') && o && o.dia === dia)
+            .reduce((s, [, o]) => s + (o.tokens || 0), 0);
+          const quedan = descansa ? 0 : Math.max(0, capacidad - gastados);
+          filas[m.clave] = { usados: f.tokens, capacidad, quedan, peso, estimada, descansa, compartido: true };
+          if (contados.has(m.servicio)) continue;
+          contados.add(m.servicio);
+          capacidadPeso += capacidad * peso;
+          quedanPeso += quedan * peso;
+          continue;
+        }
+        const quedan = descansa ? 0 : Math.max(0, capacidad - gastados);
+        filas[m.clave] = { usados: f.tokens, capacidad, quedan, peso, estimada, descansa };
+        capacidadPeso += capacidad * peso;
+        quedanPeso += quedan * peso;
+      }
+      return { usados, porcentaje: capacidadPeso ? Math.round(quedanPeso / capacidadPeso * 100) : 0, filas };
+    },
+
     hoyDe(clave) { const f = ficha(clave); return { peticiones: f.peticiones, tokens: f.tokens, fallos: f.fallos, media: f.media }; },
 
     /** Al cambiar la clave de un servicio se olvida que la anterior no valía. */

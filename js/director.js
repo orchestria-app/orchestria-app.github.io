@@ -107,6 +107,11 @@ export async function atender(peticion, mundo, alAvisar = () => {}) {
   };
   const hoy = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const avisos = [];
+  const caidos = new Set();      // servicios que han fallado en esta consulta
+  const deReserva = reservas => {
+    const i = reservas.findIndex(m => !caidos.has(m.servicio));
+    return reservas.splice(i >= 0 ? i : 0, 1)[0];
+  };
   const cerrar = resultado => {
     if (pintadoRoto) resultado.avisos.push(tr('Ha habido un fallo al enseñar el progreso en pantalla; la respuesta sí ha llegado.'));
     return resultado;
@@ -142,7 +147,7 @@ export async function atender(peticion, mundo, alAvisar = () => {}) {
 
       const siguiente = () => {
         if (acabado || ganador) return;
-        const modelo = lanzados === 0 ? primero : (lanzados <= MAX_RELEVOS ? reservas.shift() : null);
+        const modelo = lanzados === 0 ? primero : (lanzados <= MAX_RELEVOS ? deReserva(reservas) : null);
         if (!modelo) { if (!enMarcha.size) terminar(null); return; }
         lanzados++;
         lanzar(modelo);
@@ -193,6 +198,7 @@ export async function atender(peticion, mundo, alAvisar = () => {}) {
             return;
           }
           if (!(error instanceof ErrorIA)) console.error('Fallo inesperado al consultar', modelo.clave, error);
+          caidos.add(modelo.servicio);
           const frase = cupos
             ? cupos.fallo(modelo.clave, { estado: error.estado || 0, texto: error.cuerpo || error.message, esperar: error.esperar })
             : error.message;

@@ -71,10 +71,35 @@ export const SERVICIOS = {
     tope: { tokensDia: 1000000 },
     rapido: true,
   },
+  // Cuentas de pago de la propia persona. Nunca entran en el modo automático si ella no lo activa.
+  openai: {
+    nombre: 'OpenAI', sigla: 'AI', color: '#9be9c0',
+    chat: 'https://api.openai.com/v1/chat/completions',
+    modelos: 'https://api.openai.com/v1/models',
+    pagina: 'https://platform.openai.com/api-keys',
+    requisito: porTraducir('Cuenta de pago: cada consulta se cobra en tu cuenta de este servicio.'),
+    tope: {}, dePago: true, uso: true,
+  },
+  deepseek: {
+    nombre: 'DeepSeek', sigla: 'DS', color: '#8fb4ff',
+    chat: 'https://api.deepseek.com/chat/completions',
+    modelos: 'https://api.deepseek.com/models',
+    pagina: 'https://platform.deepseek.com/api_keys',
+    requisito: porTraducir('Cuenta de pago: cada consulta se cobra en tu cuenta de este servicio.'),
+    tope: {}, dePago: true,
+  },
+  xai: {
+    nombre: 'xAI (Grok)', sigla: 'xA', color: '#e6e6e6',
+    chat: 'https://api.x.ai/v1/chat/completions',
+    modelos: 'https://api.x.ai/v1/models',
+    pagina: 'https://console.x.ai',
+    requisito: porTraducir('Cuenta de pago: cada consulta se cobra en tu cuenta de este servicio.'),
+    tope: {}, dePago: true,
+  },
 };
 
 // Orden en que se enseñan en «Mis IAs».
-export const ORDEN = ['pollinations', 'groq', 'gemini', 'openrouter', 'mistral', 'cohere', 'cerebras'];
+export const ORDEN = ['pollinations', 'groq', 'gemini', 'openrouter', 'mistral', 'cohere', 'cerebras', 'openai', 'deepseek', 'xai'];
 
 /** ¿Se puede usar este servicio con las claves que hay? */
 export function utilizable(servicio, claves) {

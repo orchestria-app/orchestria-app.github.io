@@ -13,11 +13,13 @@ const MAX_POR_SERVICIO = 6;
 const NO_CONVERSA = new RegExp(
   'embed|whisper|tts|speech|audio|guard|rerank|image|ocr|moderat|transcri|robotic|\\blive\\b|-live|' +
   'computer-use|research|lyria|banana|omni|clip|parse|detect|retriev|bge|orpheus|allam|aqa|antigravity|' +
-  'decision|genie|customtools|tiny-aya|arabic|instruct-v0|base$', 'i');
+  'decision|genie|customtools|tiny-aya|arabic|instruct-v0|base$|dall-e|realtime|sora|babbage|davinci|instruct|search', 'i');
 
 // Nota de potencia de 1 a 10 por el nombre (gana el primer patrón que encaje:
 // los pequeños van delante para que «flash-lite» no se confunda con «flash»).
 const NOTAS = [
+  [/gpt-[\d.]+-(mini|nano)|grok-[\d.]+-(mini|fast)/, 7],
+  [/^(gpt-\d|o\d|chatgpt)|grok-\d|deepseek-reasoner/, 9],
   [/flash-lite|gemma-4-(26|31)b/, 6],
   [/gpt-oss-20b|openai-fast|openrouter\/free/, 4],
   [/lightning|nano|\b\d(\.\d)?b\b|r7b|instant|(^|[-/])mini|tiny|flint|lfm/, 3],
@@ -53,6 +55,7 @@ function ve(servicio, id, crudo) {
   if (servicio === 'gemini') return /^gemini|gemma-4/.test(nombre);
   if (servicio === 'groq') return /qwen3|llama-4|vision|scout|maverick/.test(nombre);
   if (servicio === 'cohere') return /vision/.test(nombre);
+  if (servicio === 'openai') return /^(gpt-\d|o\d|chatgpt)/.test(nombre);
   if (servicio === 'mistral') return /pixtral|vision|mistral-(small|medium|large)-latest/.test(nombre);
   return false;
 }

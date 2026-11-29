@@ -119,6 +119,7 @@ const estado = {
   modo: ajustes.leer('modo', 'auto'),
   manual: ajustes.leer('manual', []),
   contraste: ajustes.leer('contraste', 'auto'),
+  conPago: ajustes.leer('conPago', false) === true,
   internet: ajustes.leer('internet', 'auto'),
   adjuntos: [],
   conversacion: { id: identificador(), titulo: '', fecha: Date.now(), turnos: [] },
@@ -141,7 +142,7 @@ function modelosUtiles() {
 function mundo(senal) {
   return {
     modelos: estado.catalogo?.modelos || [], claves: estado.claves, cupos, votos: estado.votos,
-    apagados: estado.apagados, claveTavily: estado.claveTavily, red: estado.red, senal,
+    apagados: estado.apagados, claveTavily: estado.claveTavily, red: estado.red, senal, conPago: estado.conPago,
   };
 }
 
@@ -157,6 +158,59 @@ async function cargarCatalogo(forzar = false, soloServicio = null) {
   refrescarCuentas();
 }
 
+/** Cifra corta: 950, 12,3 k, 1,2 M. */
+function corto(n) {
+  const cifra = (v, letra) => v.toLocaleString(idioma(), { maximumFractionDigits: 1 }) + ' ' + letra;
+  return n >= 1e6 ? cifra(n / 1e6, 'M') : n >= 1000 ? cifra(n / 1000, 'k') : String(Math.round(n));
+}
+
+function fraseDelContador(utiles) {
+  const resumen = cupos.resumen(utiles);
+  return tr('Hoy llevas {usados} tokens. Potencia disponible: {p} %', { usados: corto(resumen.usados), p: resumen.porcentaje });
+}
+
+// ---------- Vincular la cuenta de OpenRouter (sin servidor: OAuth con PKCE) ----------
+
+function enBase64Url(bytes) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function vincularOpenRouter() {
+  const verificador = enBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const reto = enBase64Url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verificador)));
+  ajustes.guardar('vinculo', verificador);
+  const vuelta = location.origin + location.pathname;
+  location.href = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(vuelta)}&code_challenge=${reto}&code_challenge_method=S256`;
+}
+
+/** Al volver de OpenRouter con un código en la dirección, se cambia por la clave. Devuelve true si la hay nueva. */
+async function terminarVinculo() {
+  const codigo = new URLSearchParams(location.search).get('code');
+  if (!codigo) return false;
+  history.replaceState(null, '', location.pathname);
+  const verificador = ajustes.leer('vinculo', '');
+  ajustes.guardar('vinculo', '');
+  const fallo = motivo => { avisoGeneral(tr('No se ha podido vincular la cuenta: {motivo}.', { motivo }), 10000); return false; };
+  if (!verificador) return fallo(tr('el enlace de vuelta se ha abierto en otro navegador'));
+  try {
+    const respuesta = await estado.red('https://openrouter.ai/api/v1/auth/keys', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: codigo, code_verifier: verificador, code_challenge_method: 'S256' }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const clave = respuesta.ok ? (await respuesta.json()).key : '';
+    if (typeof clave !== 'string' || !clave) return fallo(`error ${respuesta.status}`);
+    estado.claves = { ...estado.claves, openrouter: clave };
+    guardar('claves', estado.claves);
+    cupos.perdonar('openrouter');
+    avisoGeneral(tr('Cuenta de OpenRouter vinculada.'), 6000);
+    return true;
+  } catch (error) {
+    console.error('No se ha podido vincular OpenRouter', error);
+    return fallo(tr('no contesta'));
+  }
+}
+
 function refrescarCuentas() {
   const utiles = modelosUtiles().filter(m => !estado.apagados.includes(m.clave));
   $('cuenta-ias').textContent = String(utiles.length);
@@ -168,8 +222,16 @@ function refrescarCuentas() {
       : datos.s === 1 ? tr('Tienes {n} IAs listas de {s} servicio.', datos)
       : tr('Tienes {n} IAs listas de {s} servicios.', datos);
     linea.replaceChildren(frase + ' ',
-      h('a', { href: '#', texto: tr('Añadir más IAs gratis'), alClick: e => { e.preventDefault(); abrirIAs(); } }));
+      h('a', { href: '#', texto: tr('Añadir más IAs gratis'), alClick: e => { e.preventDefault(); abrirIAs(); } }),
+      utiles.length > 0 && h('span', { clase: 'contador', texto: fraseDelContador(utiles) }));
   }
+  // La barra fina bajo la cabecera: cuánta potencia gratuita queda hoy.
+  const resumen = cupos.resumen(utiles);
+  const barra = $('energia');
+  barra.firstElementChild.style.width = `${resumen.porcentaje}%`;
+  barra.classList.toggle('poca', resumen.porcentaje < 25);
+  barra.setAttribute('aria-label', tr('Potencia disponible hoy: {p} %', { p: resumen.porcentaje }));
+  barra.title = fraseDelContador(utiles);
   pintarElegidas();
 }
 
@@ -499,7 +561,13 @@ function tarjetaRespuesta(turno, respuesta, esVeredicto = false) {
 function pintarTurno(turno) {
   const piezas = [pintarPregunta(turno.pregunta)];
   if (turno.nodos?.length) piezas.push(crearNucleo(turno.nodos, turno.motivo).elemento);
-  if (turno.avisos?.length) piezas.push(h('ul', { clase: 'avisos' }, turno.avisos.map(a => h('li', { texto: a }))));
+  if (turno.avisos?.length) {
+    const lista = h('ul', { clase: 'avisos' }, turno.avisos.map(a => h('li', { texto: a })));
+    // Muchos avisos seguidos tapan la respuesta: se pliegan.
+    piezas.push(turno.avisos.length > 2
+      ? h('details', { clase: 'plegados' }, h('summary', { texto: tr('Ver los {n} avisos de esta consulta', { n: turno.avisos.length }) }), lista)
+      : lista);
+  }
   if (turno.error) piezas.push(h('div', { clase: 'fallo-general', role: 'alert', texto: turno.error }));
   if (turno.imagen) {
     const imagen = h('img', { alt: turno.imagen.descripcion, width: 512, height: 512 });
@@ -750,6 +818,7 @@ function descansoDe(modelo) {
 function abrirIAs() {
   const cuerpo = $('c-ias');
   const pintarTodo = () => {
+    const contador = cupos.resumen(modelosUtiles().filter(m => !estado.apagados.includes(m.clave)));
     const secciones = ORDEN.map(servicio => {
       const datos = SERVICIOS[servicio];
       const tieneClave = Boolean(estado.claves[servicio]);
@@ -760,7 +829,7 @@ function abrirIAs() {
         clase: 'marca-estado' + (aviso ? ' mal' : lista && modelos.length ? ' bien' : ''),
         texto: aviso ? aviso : lista ? (modelos.length ? plural('{n} modelo', '{n} modelos', modelos.length) : tr('comprobando…')) : tr('sin clave'),
       });
-      const seccion = h('section', { clase: 'servicio' }, h('header', {}, chapa(servicio), h('h3', { texto: datos.nombre }), marca), h('p', { texto: tr(datos.requisito) }));
+      const seccion = h('section', { clase: 'servicio' + (datos.dePago ? ' de-pago' : '') }, h('header', {}, chapa(servicio), h('h3', { texto: datos.nombre }), datos.dePago && h('span', { clase: 'rasgo', texto: tr('de pago') }), marca), h('p', { texto: tr(datos.requisito) }));
       if (!datos.sinClave) {
         const campo = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: tr('Pega aquí la clave'), 'aria-label': tr('Clave de {nombre}', { nombre: datos.nombre }), value: estado.claves[servicio] || '' });
         const guardarClave = async () => {
@@ -793,7 +862,8 @@ function abrirIAs() {
               refrescarCuentas();
               pintarTodo();
             } }, tr('Quitar'))
-            : h('a', { clase: 'boton', href: datos.pagina, target: '_blank', rel: 'noopener noreferrer' }, tr('Conseguir clave gratis ↗'))));
+            : h('a', { clase: 'boton', href: datos.pagina, target: '_blank', rel: 'noopener noreferrer' }, datos.dePago ? tr('Conseguir clave ↗') : tr('Conseguir clave gratis ↗')),
+          servicio === 'openrouter' && !tieneClave && !DEMO && h('button', { type: 'button', clase: 'boton', alClick: () => vincularOpenRouter().catch(error => { console.error(error); avisoGeneral(tr('No se ha podido vincular la cuenta: {motivo}.', { motivo: error.message })); }) }, tr('Vincular mi cuenta'))));
       }
       if (lista && modelos.length) {
         seccion.append(h('ul', { clase: 'modelos' }, modelos.map(modelo => {
@@ -809,6 +879,7 @@ function abrirIAs() {
             h('label', { title: tr('Desmárcala para no usarla') }, casilla, h('b', { texto: modelo.nombre }), potencia(modelo)),
             rasgos(modelo),
             hoy.peticiones > 0 && h('span', { clase: 'gasto', texto: tr('{n} hoy', { n: hoy.peticiones }) }),
+            contador.filas[modelo.clave] && !datos.dePago && h('span', { clase: 'gasto ancho', texto: tr('{usados} de {tope} tokens · peso ×{peso}', { usados: corto(contador.filas[modelo.clave].usados), tope: (contador.filas[modelo.clave].estimada ? '≈ ' : '') + corto(contador.filas[modelo.clave].capacidad), peso: contador.filas[modelo.clave].peso.toLocaleString(idioma()) }) }),
             descanso && h('span', { clase: 'descanso', texto: descanso }));
         })));
       }
@@ -826,7 +897,18 @@ function abrirIAs() {
     cuerpo.replaceChildren(
       selectorDeIdioma(),
       h('p', { texto: tr('Cuantas más IAs gratuitas conectes, mejor elige la aplicación y más cupo tienes al día. Cada clave se consigue en un par de minutos y no hace falta tarjeta.') }),
-      ...secciones, busqueda,
+      h('section', { clase: 'servicio panel-contador' },
+        h('strong', { texto: fraseDelContador(modelosUtiles().filter(m => !estado.apagados.includes(m.clave))) }),
+        h('p', { texto: tr('Los tokens de las IAs más potentes cuentan más. Los cupos marcados con ≈ son estimados: el servicio no los publica.') })),
+      ...secciones.slice(0, ORDEN.findIndex(s => SERVICIOS[s].dePago)), busqueda,
+      h('h3', { clase: 'titulo-seccion', texto: tr('Cuentas de pago') }),
+      h('p', { texto: tr('Si ya pagas por alguna IA, pega aquí su clave de API. Cada consulta se cobra en tu cuenta de ese servicio. Las suscripciones de chat (ChatGPT Plus y parecidas) no dan clave de API.') }),
+      (() => {
+        const casilla = h('input', { type: 'checkbox', checked: estado.conPago });
+        casilla.addEventListener('change', () => { estado.conPago = casilla.checked; guardar('conPago', estado.conPago); });
+        return h('label', { clase: 'opcion-pago' }, casilla, tr('Usarlas también en modo automático'));
+      })(),
+      ...secciones.slice(ORDEN.findIndex(s => SERVICIOS[s].dePago)),
       h('div', { clase: 'pie-ventana' },
         h('button', { type: 'button', clase: 'boton', alClick: async e => {
           e.currentTarget.disabled = true;
@@ -1079,7 +1161,7 @@ async function arrancar() {
   pintarAdjuntos();
   refrescarEstanteria();
   if (!DEMO) {
-    const hayClavesNuevas = importarClaves();
+    const hayClavesNuevas = (await terminarVinculo()) || importarClaves();
     try {
       await cargarCatalogo(hayClavesNuevas);
       estado.catalogoMirado = true;

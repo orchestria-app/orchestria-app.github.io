@@ -168,6 +168,7 @@ export function candidatos(modelos, analisis, mundo) {
   return modelos
     .filter(m => utilizable(m.servicio, claves))
     .filter(m => !apagados.includes(m.clave))
+    .filter(m => !SERVICIOS[m.servicio].dePago || mundo.conPago)      // las de pago, solo si la persona lo ha pedido
     .filter(m => !cupos || cupos.disponible(m.clave))
     .filter(m => !analisis.ve || m.ve)
     .filter(m => {
