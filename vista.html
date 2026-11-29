@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!-- Jaula para la vista previa de páginas generadas por una IA.
+     La aplicación carga este archivo dentro de un marco aislado (sandbox sin «allow-same-origin»),
+     así que lo que se pinte aquí no puede leer las claves ni los datos guardados, y esta política
+     le impide además conectarse a ningún sitio. Sus programas sí pueden ejecutarse, para que la
+     página se vea funcionando. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Vista previa</title>
+</head>
+<body>
+<script>
+  addEventListener('message', function recibir(evento) {
+    if (evento.source !== parent || !evento.data || typeof evento.data.pagina !== 'string') return;
+    removeEventListener('message', recibir);
+    document.open();
+    document.write(evento.data.pagina);
+    document.close();
+  });
+  parent.postMessage({ vistaLista: true }, '*');
+</script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' https://api.groq.com https://generativelanguage.googleapis.com https://openrouter.ai https://api.mistral.ai https://api.cohere.ai https://api.cohere.com https://api.cerebras.ai https://text.pollinations.ai https://image.pollinations.ai https://r.jina.ai https://api.tavily.com https://es.wikipedia.org https://en.wikipedia.org https://fr.wikipedia.org https://de.wikipedia.org https://pt.wikipedia.org; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#060b13">
+<meta name="description" content="Todas las IAs gratuitas en un solo sitio: elige sola la mejor para cada consulta, contrasta varias y te enseña en vivo a cuáles pregunta." data-tr-content="Todas las IAs gratuitas en un solo sitio: elige sola la mejor para cada consulta, contrasta varias y te enseña en vivo a cuáles pregunta.">
+<title>OrchestrIA</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="iconos/icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="iconos/icono-192.png">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<!-- Los textos van en español. Lo que lleva un atributo data-tr (el texto), data-tr-title, data-tr-label
+     (aria-label), data-tr-placeholder o data-tr-content se pone al arrancar en el idioma de la persona:
+     el valor del atributo es la frase española, que hace de clave en js/textos.js. -->
+<a class="salto" href="#texto" data-tr="Ir a escribir la consulta">Ir a escribir la consulta</a>
+
+<header class="cabecera">
+  <div class="marca">
+    <img src="iconos/icono.svg" alt="" width="34" height="34">
+    <div>
+      <strong id="nombre-app">OrchestrIA</strong>
+      <span id="lema" data-tr="todas las IAs, la mejor para cada cosa">todas las IAs, la mejor para cada cosa</span>
+    </div>
+  </div>
+  <nav class="botonera" aria-label="Secciones" data-tr-label="Secciones">
+    <button type="button" id="b-nueva" class="boton"><svg class="i" aria-hidden="true"><use href="iconos/trazos.svg#mas"/></svg><span data-tr="Nueva">Nueva</span></button>
+    <button type="button" id="b-historial" class="boton"><svg class="i" aria-hidden="true"><use href="iconos/trazos.svg#reloj"/></svg><span data-tr="Historial">Historial</span></button>
+    <button type="button" id="b-estanteria" class="boton"><svg class="i" aria-hidden="true"><use href="iconos/trazos.svg#estante"/></svg><span data-tr="Estantería">Estantería</span><b id="cuenta-estanteria" class="cuenta" hidden></b></button>
+    <button type="button" id="b-ias" class="boton"><svg class="i" aria-hidden="true"><use href="iconos/trazos.svg#chip"/></svg><span data-tr="Mis IAs">Mis IAs</span><b id="cuenta-ias" class="cuenta"></b></button>
+  </nav>
+</header>
+
+<main id="charla" class="charla" tabindex="-1"></main>
+
+<footer class="redactor">
+  <div id="aviso-general" class="aviso-general" role="status" hidden></div>
+  <div id="adjuntos" class="fichas" aria-label="Archivos adjuntos a esta consulta" data-tr-label="Archivos adjuntos a esta consulta"></div>
+  <div class="mandos">
+    <div class="doble" role="group" aria-label="Quién elige la IA" data-tr-label="Quién elige la IA">
+      <button type="button" id="m-auto" class="lado" aria-pressed="true" title="La aplicación elige la mejor IA para cada consulta" data-tr="Automático" data-tr-title="La aplicación elige la mejor IA para cada consulta">Automático</button>
+      <button type="button" id="m-manual" class="lado" aria-pressed="false" title="Tú eliges a qué IA o IAs preguntar" data-tr="Elijo yo" data-tr-title="Tú eliges a qué IA o IAs preguntar">Elijo yo</button>
+    </div>
+    <button type="button" id="b-elegir" class="boton fino" hidden></button>
+    <label class="opcion" id="o-contraste"><span data-tr="Contraste">Contraste</span>
+      <select id="s-contraste">
+        <option value="auto" data-tr="cuando convenga">cuando convenga</option>
+        <option value="si" data-tr="siempre (varias IAs)">siempre (varias IAs)</option>
+        <option value="no" data-tr="nunca (una IA)">nunca (una IA)</option>
+      </select>
+    </label>
+    <label class="opcion">Internet
+      <select id="s-internet">
+        <option value="auto" data-tr="cuando haga falta">cuando haga falta</option>
+        <option value="si" data-tr="siempre">siempre</option>
+        <option value="no" data-tr="nunca">nunca</option>
+      </select>
+    </label>
+  </div>
+  <div class="caja">
+    <button type="button" id="b-adjuntar" class="redondo" aria-label="Adjuntar archivos o fotos" title="Adjuntar archivos o fotos" data-tr-label="Adjuntar archivos o fotos" data-tr-title="Adjuntar archivos o fotos"><svg class="i" aria-hidden="true"><use href="iconos/trazos.svg#clip"/></svg></button>
+    <input type="file" id="archivo" multiple hidden>
+    <textarea id="texto" rows="1" placeholder="Pregunta, pide un documento, una imagen, un programa…" aria-label="Tu consulta" data-tr-placeholder="Pregunta, pide un documento, una imagen, un programa…" data-tr-label="Tu consulta"></textarea>
+    <button type="button" id="b-dictar" class="redondo" aria-label="Dictar con la voz" title="Dictar con la voz" data-tr-label="Dictar con la voz" data-tr-title="Dictar con la voz" hidden><svg class="i" aria-hidden="true"><use href="iconos/trazos.svg#micro"/></svg></button>
+    <button type="button" id="b-enviar" class="redondo principal" aria-label="Enviar" title="Enviar (Intro)" data-tr-label="Enviar" data-tr-title="Enviar (Intro)"><svg class="i" aria-hidden="true"><use href="iconos/trazos.svg#enviar"/></svg></button>
+  </div>
+  <p class="pie" data-tr="Tus claves y tus archivos se quedan en este navegador. Las consultas van directas al servicio de IA elegido.">Tus claves y tus archivos se quedan en este navegador. Las consultas van directas al servicio de IA elegido.</p>
+</footer>
+
+<div id="voz" class="solo-voz" aria-live="polite"></div>
+
+<dialog id="d-ias" class="ventana" aria-labelledby="t-ias">
+  <header><h2 id="t-ias" data-tr="Mis IAs">Mis IAs</h2><button type="button" class="redondo cerrar" aria-label="Cerrar" data-tr-label="Cerrar"><svg class="i" aria-hidden="true"><use href="iconos/trazos.svg#cerrar"/></svg></button></header>
+  <div class="cuerpo" id="c-ias"></div>
+</dialog>
+
+<dialog id="d-elegir" class="ventana" aria-labelledby="t-elegir">
+  <header><h2 id="t-elegir" data-tr="¿A qué IAs pregunto?">¿A qué IAs pregunto?</h2><button type="button" class="redondo cerrar" aria-label="Cerrar" data-tr-label="Cerrar"><svg class="i" aria-hidden="true"><use href="iconos/trazos.svg#cerrar"/></svg></button></header>
+  <div class="cuerpo" id="c-elegir"></div>
+</dialog>
+
+<dialog id="d-estanteria" class="ventana" aria-labelledby="t-estanteria">
+  <header><h2 id="t-estanteria" data-tr="Estantería">Estantería</h2><button type="button" class="redondo cerrar" aria-label="Cerrar" data-tr-label="Cerrar"><svg class="i" aria-hidden="true"><use href="iconos/trazos.svg#cerrar"/></svg></button></header>
+  <div class="cuerpo" id="c-estanteria"></div>
+</dialog>
+
+<dialog id="d-historial" class="ventana" aria-labelledby="t-historial">
+  <header><h2 id="t-historial" data-tr="Historial">Historial</h2><button type="button" class="redondo cerrar" aria-label="Cerrar" data-tr-label="Cerrar"><svg class="i" aria-hidden="true"><use href="iconos/trazos.svg#cerrar"/></svg></button></header>
+  <div class="cuerpo" id="c-historial"></div>
+</dialog>
+
+<dialog id="d-vista" class="ventana ancha" aria-labelledby="t-vista">
+  <header><h2 id="t-vista" data-tr="Archivo">Archivo</h2><button type="button" class="redondo cerrar" aria-label="Cerrar" data-tr-label="Cerrar"><svg class="i" aria-hidden="true"><use href="iconos/trazos.svg#cerrar"/></svg></button></header>
+  <div class="cuerpo" id="c-vista"></div>
+</dialog>
+
+<noscript><p class="sin-js">Esta aplicación necesita JavaScript para funcionar.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
