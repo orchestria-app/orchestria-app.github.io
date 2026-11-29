@@ -5,6 +5,7 @@ import { esSobre, crearLlave, cerrar as cerrarSobre, abrir as abrirSobre, MINIMO
 import { descubrir, CADUCA } from './catalogo.js';
 import { crearCupos } from './cupos.js';
 import { atender, SinIA, Parada } from './director.js';
+import { clasificar } from './selector.js';
 import { pintar, infoDeValla } from './marcado.js';
 import { extraerArchivos, fabricar, extension, nombreLimpio, leerCsv, tipoDe } from './archivos.js';
 import { leerAdjunto, adjuntoDeEstanteria } from './adjuntos.js';
@@ -775,6 +776,18 @@ async function enviar() {
   if (estado.modo === 'manual' && !estado.manual.length) { abrirElegir(); return; }
 
   const adjuntos = estado.adjuntos;
+  // Un retoque sin adjunto («ahora más oscuro») justo después de una imagen se refiere a esa imagen:
+  // se adjunta sola, para que el generador la edite en vez de dibujar otra cosa.
+  const previa = estado.conversacion.turnos.at(-1)?.imagen;
+  if (escrito && previa && !previa.video && !adjuntos.some(a => a.clase === 'imagen')
+    && clasificar(escrito, adjuntos, true).tipo === 'imagen' && clasificar(escrito, adjuntos, false).tipo !== 'imagen') {
+    try {
+      const registro = await leerRegistro(previa.id);
+      if (registro) adjuntos.push(await adjuntoDeEstanteria(registro));
+    } catch (error) {
+      console.error('No he podido adjuntar la imagen anterior', error);      // se sigue sin ella: el director rehace la descripción
+    }
+  }
   estado.adjuntos = [];
   pintarAdjuntos();
   caja.value = '';
