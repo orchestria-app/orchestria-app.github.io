@@ -44,6 +44,9 @@ const en = {
 
   // ---- app.js ----
   'Copiado.': 'Copied.',
+  "El enlace de claves no es válido.": "The key link is not valid.",
+  "Este enlace trae claves para: {servicios}. ¿Guardarlas en este aparato? Acepta solo si el enlace lo has creado tú.": "This link carries keys for: {servicios}. Save them on this device? Accept only if you created the link yourself.",
+  "Claves guardadas: {servicios}.": "Keys saved: {servicios}.",
   "No se ha podido guardar «{nombre}»: {motivo}.": "Could not save “{nombre}”: {motivo}.",
   "«{nombre}» está en la carpeta Descargas del móvil.": "“{nombre}” is in the phone’s Downloads folder.",
   "el archivo es demasiado grande": "the file is too large",
@@ -346,6 +349,9 @@ const fr = {
 
   // ---- app.js ----
   'Copiado.': 'Copié.',
+  "El enlace de claves no es válido.": "Le lien de clés n’est pas valide.",
+  "Este enlace trae claves para: {servicios}. ¿Guardarlas en este aparato? Acepta solo si el enlace lo has creado tú.": "Ce lien contient des clés pour : {servicios}. Les enregistrer sur cet appareil ? N’accepte que si tu as créé ce lien toi-même.",
+  "Claves guardadas: {servicios}.": "Clés enregistrées : {servicios}.",
   "No se ha podido guardar «{nombre}»: {motivo}.": "Impossible d’enregistrer « {nombre} » : {motivo}.",
   "«{nombre}» está en la carpeta Descargas del móvil.": "« {nombre} » est dans le dossier Téléchargements du téléphone.",
   "el archivo es demasiado grande": "le fichier est trop volumineux",
@@ -648,6 +654,9 @@ const de = {
 
   // ---- app.js ----
   'Copiado.': 'Kopiert.',
+  "El enlace de claves no es válido.": "Der Schlüssel-Link ist ungültig.",
+  "Este enlace trae claves para: {servicios}. ¿Guardarlas en este aparato? Acepta solo si el enlace lo has creado tú.": "Dieser Link enthält Schlüssel für: {servicios}. Auf diesem Gerät speichern? Stimme nur zu, wenn du den Link selbst erstellt hast.",
+  "Claves guardadas: {servicios}.": "Schlüssel gespeichert: {servicios}.",
   "No se ha podido guardar «{nombre}»: {motivo}.": "„{nombre}“ konnte nicht gespeichert werden: {motivo}.",
   "«{nombre}» está en la carpeta Descargas del móvil.": "„{nombre}“ liegt im Download-Ordner des Telefons.",
   "el archivo es demasiado grande": "die Datei ist zu groß",
@@ -950,6 +959,9 @@ const pt = {
 
   // ---- app.js ----
   'Copiado.': 'Copiado.',
+  "El enlace de claves no es válido.": "O link de chaves não é válido.",
+  "Este enlace trae claves para: {servicios}. ¿Guardarlas en este aparato? Acepta solo si el enlace lo has creado tú.": "Este link traz chaves para: {servicios}. Salvar neste aparelho? Aceite só se você mesmo criou o link.",
+  "Claves guardadas: {servicios}.": "Chaves salvas: {servicios}.",
   "No se ha podido guardar «{nombre}»: {motivo}.": "Não foi possível salvar “{nombre}”: {motivo}.",
   "«{nombre}» está en la carpeta Descargas del móvil.": "“{nombre}” está na pasta Downloads do celular.",
   "el archivo es demasiado grande": "o arquivo é grande demais",

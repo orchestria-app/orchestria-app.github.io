@@ -930,6 +930,35 @@ function ponerConversacion(conversacion) {
   irAbajo();
 }
 
+/**
+ * Claves traídas en la dirección (…#claves=…): sirve para pasar las claves de un aparato a otro
+ * sin teclearlas. Lo que va detrás de la almohadilla no se envía a ningún servidor. Nunca se
+ * guardan sin preguntar, y la dirección se limpia enseguida para que no quede en el historial.
+ * Devuelve true si se han guardado claves nuevas.
+ */
+function importarClaves() {
+  const hallado = /[#&]claves=([A-Za-z0-9_-]+)/.exec(location.hash);
+  if (!hallado) return false;
+  history.replaceState(null, '', location.pathname);
+  let datos;
+  try {
+    datos = JSON.parse(atob(hallado[1].replace(/-/g, '+').replace(/_/g, '/')));
+  } catch {
+    avisoGeneral(tr('El enlace de claves no es válido.'));
+    return false;
+  }
+  const validas = Object.entries(datos && typeof datos === 'object' ? datos : {})
+    .filter(([servicio, clave]) => SERVICIOS[servicio] && !SERVICIOS[servicio].sinClave && typeof clave === 'string' && /^[\w.-]{10,300}$/.test(clave));
+  if (!validas.length) { avisoGeneral(tr('El enlace de claves no es válido.')); return false; }
+  const nombres = validas.map(([servicio]) => SERVICIOS[servicio].nombre).join(', ');
+  if (!confirm(tr('Este enlace trae claves para: {servicios}. ¿Guardarlas en este aparato? Acepta solo si el enlace lo has creado tú.', { servicios: nombres }))) return false;
+  estado.claves = { ...estado.claves, ...Object.fromEntries(validas) };
+  guardar('claves', estado.claves);
+  for (const [servicio] of validas) cupos.perdonar(servicio);
+  avisoGeneral(tr('Claves guardadas: {servicios}.', { servicios: nombres }), 6000);
+  return true;
+}
+
 function nueva() {
   if (estado.ocupado) { avisoGeneral(tr('Espera a que termine la consulta en curso, o detenla.')); return; }
   window.speechSynthesis?.cancel();
@@ -1044,8 +1073,9 @@ async function arrancar() {
   pintarAdjuntos();
   refrescarEstanteria();
   if (!DEMO) {
+    const hayClavesNuevas = importarClaves();
     try {
-      await cargarCatalogo();
+      await cargarCatalogo(hayClavesNuevas);
       estado.catalogoMirado = true;
       refrescarCuentas();
       if (!modelosUtiles().length) avisoGeneral(tr('No he podido conectar con ningún servicio de IA. ¿Tienes conexión a Internet?'), 10000);
