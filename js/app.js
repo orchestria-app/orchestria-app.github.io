@@ -976,6 +976,8 @@ function ajustarCaja() {
 }
 
 function prepararDictado() {
+  // Dentro de la aplicación de Android el dictado no puede funcionar (no pide permiso de micrófono).
+  if (/OrchestrIAApp/.test(navigator.userAgent)) return;
   const Reconocedor = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Reconocedor) return;
   const boton = $('b-dictar');
@@ -1042,6 +1044,10 @@ function enchufar() {
     if (evento.dataTransfer?.files.length) { evento.preventDefault(); adjuntar([...evento.dataTransfer.files]); }
   });
   prepararDictado();
+  // Un enlace con claves que llega con la aplicación ya abierta (no recarga la página).
+  window.addEventListener('hashchange', () => {
+    if (importarClaves()) cargarCatalogo(true).catch(error => console.error(error));
+  });
 }
 
 // ---------- Arranque ----------

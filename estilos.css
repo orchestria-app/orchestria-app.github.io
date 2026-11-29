@@ -451,3 +451,5 @@ body.documento h1 { font-size: 1.6rem; line-height: 1.25; }
 }
 
 @media (max-width: 640px) { .haz .rayo { width: 14px; } }
+
+#texto::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
