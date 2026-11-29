@@ -304,6 +304,28 @@ async function usarEnConsulta(id) {
 async function descargar(id) {
   const registro = await leerRegistro(id);
   if (!registro) { avisoGeneral(tr('Ese archivo ya no está en la estantería.')); return; }
+  // Dentro de la aplicación de Android no existen las descargas del navegador: se le pide a la
+  // aplicación que guarde el archivo en la carpeta Descargas. La llave solo la tiene la página
+  // principal, así que un marco aislado (la vista previa) no puede usar este camino.
+  const puente = window.OrchestrIAAndroid;
+  if (puente && window.__orchestriaLlave) {
+    try {
+      const datos = await new Promise((bien, mal) => {
+        const lector = new FileReader();
+        lector.onload = () => bien(String(lector.result).split(',', 2)[1] || '');
+        lector.onerror = () => mal(lector.error);
+        lector.readAsDataURL(registro.blob);
+      });
+      const fallo = puente.guardar(window.__orchestriaLlave, registro.nombre, registro.tipo || '', datos);
+      avisoGeneral(fallo
+        ? tr('No se ha podido guardar «{nombre}»: {motivo}.', { nombre: registro.nombre, motivo: fallo })
+        : tr('«{nombre}» está en la carpeta Descargas del móvil.', { nombre: registro.nombre }), 6000);
+    } catch (error) {
+      console.error('No se ha podido pasar el archivo a la aplicación', error);
+      avisoGeneral(tr('No se ha podido guardar «{nombre}»: {motivo}.', { nombre: registro.nombre, motivo: tr('el archivo es demasiado grande') }));
+    }
+    return;
+  }
   const url = URL.createObjectURL(registro.blob);
   const enlace = h('a', { href: url, download: registro.nombre });
   document.body.append(enlace);

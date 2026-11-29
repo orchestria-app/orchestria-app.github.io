@@ -44,6 +44,9 @@ const en = {
 
   // ---- app.js ----
   'Copiado.': 'Copied.',
+  "No se ha podido guardar «{nombre}»: {motivo}.": "Could not save “{nombre}”: {motivo}.",
+  "«{nombre}» está en la carpeta Descargas del móvil.": "“{nombre}” is in the phone’s Downloads folder.",
+  "el archivo es demasiado grande": "the file is too large",
   'El navegador no ha dejado copiar. Selecciona el texto y cópialo a mano.': 'The browser did not allow copying. Select the text and copy it by hand.',
   'Idioma': 'Language',
   'No encuentro ninguna IA disponible: revisa la conexión a Internet.': "I can't find any available AI: check your Internet connection.",
@@ -343,6 +346,9 @@ const fr = {
 
   // ---- app.js ----
   'Copiado.': 'Copié.',
+  "No se ha podido guardar «{nombre}»: {motivo}.": "Impossible d’enregistrer « {nombre} » : {motivo}.",
+  "«{nombre}» está en la carpeta Descargas del móvil.": "« {nombre} » est dans le dossier Téléchargements du téléphone.",
+  "el archivo es demasiado grande": "le fichier est trop volumineux",
   'El navegador no ha dejado copiar. Selecciona el texto y cópialo a mano.': "Le navigateur n'a pas autorisé la copie. Sélectionne le texte et copie-le à la main.",
   'Idioma': 'Langue',
   'No encuentro ninguna IA disponible: revisa la conexión a Internet.': 'Je ne trouve aucune IA disponible : vérifie ta connexion Internet.',
@@ -642,6 +648,9 @@ const de = {
 
   // ---- app.js ----
   'Copiado.': 'Kopiert.',
+  "No se ha podido guardar «{nombre}»: {motivo}.": "„{nombre}“ konnte nicht gespeichert werden: {motivo}.",
+  "«{nombre}» está en la carpeta Descargas del móvil.": "„{nombre}“ liegt im Download-Ordner des Telefons.",
+  "el archivo es demasiado grande": "die Datei ist zu groß",
   'El navegador no ha dejado copiar. Selecciona el texto y cópialo a mano.': 'Der Browser hat das Kopieren nicht erlaubt. Markiere den Text und kopiere ihn von Hand.',
   'Idioma': 'Sprache',
   'No encuentro ninguna IA disponible: revisa la conexión a Internet.': 'Ich finde keine verfügbare KI: Prüfe deine Internetverbindung.',
@@ -941,6 +950,9 @@ const pt = {
 
   // ---- app.js ----
   'Copiado.': 'Copiado.',
+  "No se ha podido guardar «{nombre}»: {motivo}.": "Não foi possível salvar “{nombre}”: {motivo}.",
+  "«{nombre}» está en la carpeta Descargas del móvil.": "“{nombre}” está na pasta Downloads do celular.",
+  "el archivo es demasiado grande": "o arquivo é grande demais",
   'El navegador no ha dejado copiar. Selecciona el texto y cópialo a mano.': 'O navegador não deixou copiar. Selecione o texto e copie à mão.',
   'Idioma': 'Idioma',
   'No encuentro ninguna IA disponible: revisa la conexión a Internet.': 'Não encontro nenhuma IA disponível: verifique a conexão com a Internet.',

@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.em3ge.orchestria",
+      "sha256_cert_fingerprints": [
+        "2F:6A:23:DF:DC:90:F9:1F:77:FF:38:61:7D:79:E5:3B:02:4E:55:C5:06:C7:34:3F:4A:A2:CE:AB:8F:BE:2A:0C",
+        "B8:E7:42:3A:04:F2:1C:B4:E4:F3:8A:32:6D:E2:C6:F6:63:1B:02:19:D5:70:54:E9:9F:58:9D:A8:18:6D:05:FB"
+      ]
+    }
+  }
+]

@@ -425,3 +425,8 @@ body.soltar .redactor { outline: 2px dashed var(--cian); outline-offset: -6px; }
 .vista-pagina { display: block; width: 100%; height: min(64vh, 640px); border: 1px solid var(--borde2); border-radius: 10px; background: #fff; }
 
 .marca .ia { display: inline; font-size: inherit; color: var(--cian); }
+
+/* La política de privacidad: una página de lectura, con desplazamiento normal. */
+body.documento { display: block; height: auto; }
+body.documento main { max-width: 760px; margin: 0 auto; padding: 24px 18px 60px; }
+body.documento h1 { font-size: 1.6rem; line-height: 1.25; }
