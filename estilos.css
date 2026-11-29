@@ -555,3 +555,6 @@ body.documento h1 { font-size: 1.6rem; line-height: 1.25; }
 .nucleo.adorno .atomo { height: 240px; }
 @media (max-width: 640px) { .nucleo .atomo { height: 214px; } .nucleo.adorno .atomo { height: 220px; } }
 .nucleo.quieto .atomo { height: 0; }
+
+/* Las tablas no parten las palabras: si no caben, se desliza la tabla. */
+.texto table th, .texto table td { overflow-wrap: normal; word-break: normal; min-width: 6.5em; }

@@ -127,7 +127,7 @@ export async function atender(peticion, mundo, alAvisar = () => {}) {
   // pregunta también a la siguiente y se queda con la primera que empiece a contestar.
   // Devuelve la respuesta, o null si no contesta ninguna.
   function conRelevo(primero, papel, hacerMensajes, reservas, marca = '') {
-    const impaciencia = mundo.impaciencia ?? 8000;
+    const impaciencia = mundo.impaciencia ?? 6000;
     return new Promise((resolver, rechazar) => {
       const enMarcha = new Map();      // id -> { modelo, corte, reloj, descartado }
       let lanzados = 0;
@@ -161,6 +161,7 @@ export async function atender(peticion, mundo, alAvisar = () => {}) {
         avisar({ ...nodo, estado: 'llamando' });
         intento.reloj = setTimeout(() => {
           if (acabado || ganador || !reservas.length || lanzados > MAX_RELEVOS) return;
+          caidos.add(modelo.servicio);      // si tarda, el refuerzo se busca en otro servicio
           avisos.push(tr('{nombre} tardaba en contestar: he preguntado también a otra IA.', { nombre: modelo.nombre }));
           siguiente();
         }, impaciencia);
